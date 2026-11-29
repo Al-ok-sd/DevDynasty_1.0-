@@ -1,16 +1,60 @@
-# React + Vite
+# CampusSpace
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+University room booking platform for **Presidency University, Bangladesh**.
+*CONTROL YOUR SPACE. SECURE YOUR FUTURE.*
 
-Currently, two official plugins are available:
+A frontend-only prototype with a doomsday command-center theme. No backend and no database:
+all data is mock data kept in the browser (localStorage).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Run
 
-## React Compiler
+```bash
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open the URL Vite prints (usually http://localhost:5173). Build with `npm run build`.
 
-## Expanding the Oxlint configuration
+## Demo accounts
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+| Role | Email | Password |
+|---|---|---|
+| Student | student@presidency.edu.bd | Student@123 |
+| Teacher | teacher@presidency.edu.bd | Teacher@123 |
+| Club Moderator | moderator@presidency.edu.bd | Club@1234 |
+| Administrator | admin@presidency.edu.bd | Admin@1234 |
+
+The login page has one-click demo buttons. Registration works too (email verification code in demo mode: `123456`).
+
+## What to try
+
+1. **Explore rooms** (`/rooms`): search and filter by type, capacity, building, date, time and availability.
+2. **Book a room**: open a room, click free cells on the weekly calendar, confirm. Overlaps are blocked.
+3. **My Bookings / Room check-in** (student dashboard): cancel bookings, then check in by scanning the room's door QR with the camera (or the demo door on the Room Check-in page) and entering the booking ID. Check-in opens 10 minutes before the start and closes 10 minutes after; otherwise the booking is auto-cancelled.
+4. **Admin console** (`/admin`, log in as admin): approve/reject requests, manage rooms and users, analytics,
+   settings (including lockdown mode), printable **door QR codes** (Manage Rooms) and the **Security Center** with live threat monitoring.
+5. **Reset**: Admin > Settings > Reset all demo data (or clear localStorage keys starting with `campusspace.`).
+
+## Stack
+
+React 18 + Vite (JavaScript/JSX), Tailwind CSS 3, React Router DOM 6, Framer Motion, Lucide React,
+Recharts, qrcode.react (door QR codes), jsQR (camera scanning), React Context API.
+
+## Structure
+
+```
+src/
+  components/   reusable UI (ui/, auth/, rooms/, bookings/, qr/, dashboard/, admin/, security/, home/)
+  pages/        public pages, dashboard/ (student) and admin/
+  layouts/      MainLayout, Shell, DashboardLayout, AdminLayout
+  context/      App, Audit, Settings, Auth, Room, Booking (localStorage-backed)
+  data/         mock rooms, users, bookings, security telemetry
+  utils/        availability engine, booking rules, analytics, QR, validators
+```
+
+## Notes
+
+- Authentication, approvals and the QR check-in are **simulations** for demonstration. They are not real
+  security and do not control any physical access.
+- Bookings are whole hours between 08:00 and 20:00, up to 4 hours, up to 60 days ahead (see `src/utils/time.js`).
+- The assumed university email domain is `presidency.edu.bd` (see `src/data/authData.js`).

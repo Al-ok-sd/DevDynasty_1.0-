@@ -1,122 +1,99 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { lazy, Suspense } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import MainLayout from './layouts/MainLayout.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import RouteLoader from './components/RouteLoader.jsx';
+import Home from './pages/Home.jsx';
+import Rooms from './pages/Rooms.jsx';
+import RoomDetails from './pages/RoomDetails.jsx';
+import About from './pages/About.jsx';
+import Login from './pages/Login.jsx';
+import Register from './pages/Register.jsx';
+import DesignSystem from './pages/DesignSystem.jsx';
+import NotFound from './pages/NotFound.jsx';
 
-function App() {
-  const [count, setCount] = useState(0)
+// Dashboards pull in the charting library, so they are loaded on demand.
+const DashboardLayout = lazy(() => import('./layouts/DashboardLayout.jsx'));
+const Overview = lazy(() => import('./pages/dashboard/Overview.jsx'));
+const MyBookings = lazy(() => import('./pages/dashboard/MyBookings.jsx'));
+const BookingHistory = lazy(() => import('./pages/dashboard/BookingHistory.jsx'));
+const QRAccess = lazy(() => import('./pages/dashboard/QRAccess.jsx'));
+const Profile = lazy(() => import('./pages/dashboard/Profile.jsx'));
+const CheckIn = lazy(() => import('./pages/dashboard/CheckIn.jsx'));
 
+const AdminLayout = lazy(() => import('./layouts/AdminLayout.jsx'));
+const AdminOverview = lazy(() => import('./pages/admin/Overview.jsx'));
+const ManageRooms = lazy(() => import('./pages/admin/ManageRooms.jsx'));
+const AllBookings = lazy(() => import('./pages/admin/AllBookings.jsx'));
+const Approvals = lazy(() => import('./pages/admin/Approvals.jsx'));
+const Users = lazy(() => import('./pages/admin/Users.jsx'));
+const Analytics = lazy(() => import('./pages/admin/Analytics.jsx'));
+const SecurityLogs = lazy(() => import('./pages/admin/SecurityLogs.jsx'));
+const AdminSettings = lazy(() => import('./pages/admin/Settings.jsx'));
+
+export default function App() {
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+    <Suspense fallback={<RouteLoader />}>
+      <Routes>
+        {/* Command-center shell: sidebar + top bar, no marketing navbar/footer */}
+        <Route
+          path="dashboard"
+          element={
+            <ProtectedRoute roles={['student', 'teacher', 'moderator']}>
+              <DashboardLayout />
+            </ProtectedRoute>
+          }
         >
-          Count is {count}
-        </button>
-      </section>
+          <Route index element={<Overview />} />
+          <Route path="bookings" element={<MyBookings />} />
+          <Route path="history" element={<BookingHistory />} />
+          <Route path="qr" element={<QRAccess />} />
+          <Route path="profile" element={<Profile />} />
+        </Route>
 
-      <div className="ticks"></div>
+        {/* Door QR landing page: opened by scanning the fixed QR on a room's door */}
+        <Route
+          path="checkin/:roomId"
+          element={
+            <ProtectedRoute roles={['student', 'teacher', 'moderator']}>
+              <DashboardLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<CheckIn />} />
+        </Route>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        {/* Admin console */}
+        <Route
+          path="admin"
+          element={
+            <ProtectedRoute roles={['admin']}>
+              <AdminLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<AdminOverview />} />
+          <Route path="rooms" element={<ManageRooms />} />
+          <Route path="bookings" element={<AllBookings />} />
+          <Route path="approvals" element={<Approvals />} />
+          <Route path="users" element={<Users />} />
+          <Route path="analytics" element={<Analytics />} />
+          <Route path="logs" element={<SecurityLogs />} />
+          <Route path="settings" element={<AdminSettings />} />
+        </Route>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+        <Route element={<MainLayout />}>
+          <Route index element={<Home />} />
+          <Route path="rooms" element={<Rooms />} />
+          <Route path="rooms/:roomId" element={<RoomDetails />} />
+          <Route path="about" element={<About />} />
+          <Route path="login" element={<Login />} />
+          <Route path="register" element={<Register />} />
+          <Route path="design-system" element={<DesignSystem />} />
+          <Route path="booking" element={<Navigate to="/rooms" replace />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </Suspense>
+  );
 }
-
-export default App
