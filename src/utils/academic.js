@@ -132,65 +132,6 @@ export function mergeOccurrences(existing, incoming) {
   return { list: [...map.values()], added };
 }
 
-// ---------- conflicts ----------
-const norm = (s) => String(s ?? '').trim().toLowerCase();
-
-// items: [{ date, startTime, endTime, roomId, teacherId, teacherName, batch, section }]
-// ctx: { occurrences, schedules, semesters, bookings, rooms, ignore }
-export function detectConflicts(items, ctx) {
-  const { occurrences, schedules, semesters, bookings = [], rooms, ignore = () => false } = ctx;
-  const { sch, sem } = maps({ schedules, semesters });
-  const roomName = (id) => rooms.find((r) => r.id === id)?.name ?? id;
-
-  const byDate = new Map();
-  for (const o of occurrences) {
-    if (!ACTIVE_OCC.includes(o.status) || ignore(o) || !scheduleLive(sch.get(o.scheduleId), sem)) continue;
-    const e = effective(o);
-    if (!byDate.has(e.date)) byDate.set(e.date, []);
-    byDate.get(e.date).push({ o, e });
-  }
-  const bookByDate = new Map();
-  for (const b of bookings) {
-    if (b.status !== 'pending' && b.status !== 'approved') continue;
-    if (!bookByDate.has(b.date)) bookByDate.set(b.date, []);
-    bookByDate.get(b.date).push(b);
-  }
-
-  const found = new Map();
-  const add = (key, base, date) => {
-    const cur = found.get(key);
-    if (cur) cur.count++;
-    else found.set(key, { ...base, firstDate: date, count: 1 });
-  };
-
-  for (const it of items) {
-    for (const { o, e } of byDate.get(it.date) ?? []) {
-      if (!timeOverlap(it.startTime, it.endTime, e.startTime, e.endTime)) continue;
-      const other = `${o.courseCode} ${o.courseName} (Batch ${o.batch}-${o.section})`;
-      const when = range12(e.startTime, e.endTime);
-      if (e.roomId === it.roomId) add(`room:${o.scheduleId}`, { type: 'room', text: `${roomName(it.roomId)} is already used by ${other}, taught by ${e.teacherName}`, when }, it.date);
-      if (it.teacherId && e.teacherId === it.teacherId) add(`teacher:${o.scheduleId}`, { type: 'teacher', text: `${it.teacherName} already teaches ${other} in ${roomName(e.roomId)}`, when }, it.date);
-      if (norm(o.batch) === norm(it.batch) && norm(o.section) === norm(it.section)) add(`batch:${o.scheduleId}`, { type: 'batch', text: `Batch ${it.batch} Section ${it.section} already has ${o.courseCode} ${o.courseName} with ${e.teacherName} in ${roomName(e.roomId)}`, when }, it.date);
-    }
-    for (const b of bookByDate.get(it.date) ?? []) {
-      if (b.roomId !== it.roomId || !timeOverlap(it.startTime, it.endTime, b.start, b.end)) continue;
-      add(`booking:${b.id}`, { type: 'booking', text: `${roomName(it.roomId)} is reserved by booking ${b.id} (${b.userName}: ${b.purpose})`, when: range12(b.start, b.end) }, it.date);
-    }
-  }
-
-  return [...found.values()].map((c) => {
-    const more = c.count - 1;
-    return { type: c.type, message: `${c.text} on ${fmtDate(c.firstDate)}, ${c.when}${more ? ` and ${more} more date${more > 1 ? 's' : ''}` : ''}.` };
-  });
-}
-
-export function roomStatusConflict(room) {
-  if (!room) return null;
-  if (room.status === 'maintenance') return { type: 'room_status', message: `${room.name} is under maintenance and cannot be scheduled.` };
-  if (room.status === 'unavailable') return { type: 'room_status', message: `${room.name} is currently unavailable.` };
-  return null;
-}
-
 // ---------- field validation ----------
 export function validateScheduleFields(f, { semester, users, rooms, mode = 'create', skipTeacherCheck = false }) {
   const e = [];

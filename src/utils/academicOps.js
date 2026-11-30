@@ -2,9 +2,10 @@
 // env = { now, actor: { id, name, role }, bookings, rooms, users }.
 // Permissions are checked here, inside the data operations, not just in the UI. (Frontend simulation only.)
 import {
-  ACTIVE_OCC, CANCEL_REASONS, atTime, buildOccurrence, datesFor, detectConflicts, effective, histEntry, isDate, isReplaceable,
-  isTime, maps, mergeOccurrences, occEnd, occStart, roomStatusConflict, scheduleLive, toMin, validateScheduleFields,
+  ACTIVE_OCC, CANCEL_REASONS, atTime, buildOccurrence, datesFor, effective, histEntry, isDate, isReplaceable,
+  isTime, maps, mergeOccurrences, occEnd, occStart, scheduleLive, toMin, validateScheduleFields,
 } from './academic.js';
+import { detectConflicts, roomStatusConflict } from './scheduleConflicts.js';
 import { addDays, fmtDate, fromISO, toISO } from './time.js';
 
 export const EMPTY_STORE = { version: 1, semesters: [], schedules: [], occurrences: [] };
@@ -50,7 +51,7 @@ export function validateSchedule(clean, store, env, opts = {}) {
     if (!items.length && !opts.allowEmpty) {
       errors.push({ field: 'startDate', message: 'No class dates remain in this range. Classes that have already started and holidays are skipped.' });
     } else {
-      conflicts.push(...detectConflicts(items, { ...store, bookings: env.bookings, rooms: env.rooms, ignore: opts.ignore }));
+      conflicts.push(...detectConflicts(items, { store, bookings: env.bookings, rooms: env.rooms, ignore: opts.ignore }));
     }
   }
   return { errors, conflicts, ok: !errors.length && !conflicts.length };
@@ -175,7 +176,7 @@ export function setScheduleStatus(store, { id, status }, env) {
     const items = store.occurrences
       .filter((o) => o.scheduleId === id && ACTIVE_OCC.includes(o.status) && occStart(o) > env.now)
       .map((o) => itemOf(o, {}));
-    const conflicts = detectConflicts(items, { ...store, bookings: env.bookings, rooms: env.rooms });
+    const conflicts = detectConflicts(items, { store, bookings: env.bookings, rooms: env.rooms });
     const rs = roomStatusConflict(env.rooms.find((r) => r.id === s.roomId));
     if (rs) conflicts.push(rs);
     if (conflicts.length) return fail(`Cannot reactivate: ${conflicts[0].message}`, { conflicts });
@@ -235,7 +236,7 @@ export function previewOccurrenceChange(store, { id, change }, env) {
     const rs = roomStatusConflict(env.rooms.find((r) => r.id === change.roomId));
     if (rs) conflicts.push(rs);
   }
-  conflicts.push(...detectConflicts([item], { ...store, bookings: env.bookings, rooms: env.rooms, ignore: (o) => o.id === id }));
+  conflicts.push(...detectConflicts([item], { store, bookings: env.bookings, rooms: env.rooms, ignore: (o) => o.id === id }));
   return { errors: [], conflicts };
 }
 
@@ -314,6 +315,7 @@ export function rescheduleOccurrence(store, { id, date, startTime, endTime, room
   if (toMin(endTime) <= toMin(startTime)) return fail('End time must be after the start time.');
   if (atTime(date, startTime) <= env.now) return fail('The new time must be in the future.');
   const sem = store.semesters.find((s) => s.id === occ.semesterId);
+  if (sem && (date < sem.startDate || date > sem.endDate)) return fail(`${fmtDate(date)} is outside ${sem.name} (${fmtDate(sem.startDate)} to ${fmtDate(sem.endDate)}).`);
   if (sem?.holidays.some((h) => h.date === date)) return fail(`${fmtDate(date)} is a holiday (${sem.holidays.find((h) => h.date === date).name}).`);
   const room = roomId ? env.rooms.find((r) => r.id === roomId) : null;
   if (roomId && !room) return fail('Select a valid room.');
