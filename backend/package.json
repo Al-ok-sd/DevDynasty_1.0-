@@ -1,0 +1,40 @@
+{
+  "name": "campusspace-backend",
+  "version": "1.0.0",
+  "description": "CampusSpace room booking API for Presidency University, Bangladesh",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "seed:admin": "node src/utils/seedAdmin.js",
+    "backfill:room-qr": "node src/utils/backfillRoomQr.js",
+    "migrate:legacy-qr": "node src/utils/cleanupLegacyQrTokens.js",
+    "generate:secret": "node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"",
+    "audit:routes": "node scripts/audit-routes.mjs",
+    "test": "node tests/run.js all",
+    "test:unit": "node tests/run.js unit",
+    "test:integration": "node tests/run.js integration"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-validator": "^7.2.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5",
+    "nodemailer": "^6.9.16",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
