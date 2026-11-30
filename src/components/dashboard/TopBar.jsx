@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
-import { Badge, StatusIndicator } from '../ui/index.js';
+import { Badge } from '../ui/index.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { ROLE_LABELS } from '../../data/authData.js';
 import { initials } from '../../utils/format.js';
@@ -41,7 +41,6 @@ export default function TopBar({ onMenu, titles = DASH_TITLES, section = 'COMMAN
 
       <div className="flex shrink-0 items-center gap-5">
         <div className="hidden items-center gap-5 md:flex">
-          <StatusIndicator tone="success" pulse label="NETWORK ONLINE" className="font-display text-xs tracking-[0.14em]" />
           <Clock />
         </div>
         {user && (

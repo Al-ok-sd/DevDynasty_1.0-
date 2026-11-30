@@ -2,7 +2,6 @@ import { NavLink } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Building2, CalendarClock, History, LayoutDashboard, LogOut, QrCode, UserRound } from 'lucide-react';
 import Logo from '../Logo.jsx';
-import { StatusIndicator } from '../ui/index.js';
 import useLogout from '../useLogout.js';
 
 export const DASH_ITEMS = [
@@ -16,12 +15,8 @@ export const DASH_ITEMS = [
 
 const DefaultFooter = () => (
   <>
-    <p className="hud-label mb-2.5">SYSTEM STATUS</p>
-    <div className="space-y-2">
-      <StatusIndicator tone="success" pulse label="Campus network online" className="text-xs" />
-      <StatusIndicator tone="success" label="Session encrypted" className="text-xs" />
-      <StatusIndicator tone="warning" label="Demand: elevated" className="text-xs" />
-    </div>
+    <p className="hud-label mb-2.5">LIVE SERVICES</p>
+    <p className="text-xs leading-relaxed">Room availability and booking data appear when the backend is reachable.</p>
   </>
 );
 

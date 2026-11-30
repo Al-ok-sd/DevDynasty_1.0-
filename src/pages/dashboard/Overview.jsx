@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { CalendarCheck, CalendarClock, CheckCircle2, XCircle, Zap } from 'lucide-react';
-import { Button, Card, StatusIndicator } from '../../components/ui/index.js';
+import { Button, Card } from '../../components/ui/index.js';
 import StatCard from '../../components/dashboard/StatCard.jsx';
 import UpcomingReservations from '../../components/dashboard/UpcomingReservations.jsx';
 import AvailabilityOverview from '../../components/dashboard/AvailabilityOverview.jsx';
@@ -26,12 +26,9 @@ export default function Overview() {
       <Card variant="glass" hud glow>
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
-            <StatusIndicator
-              tone="success"
-              pulse
-              label={`OPERATIVE VERIFIED // ${ROLE_LABELS[user.role].toUpperCase()} // ${today.toUpperCase()}`}
-              className="font-display text-[0.7rem] tracking-[0.14em] sm:text-xs"
-            />
+            <p className="font-display text-[0.7rem] tracking-[0.14em] text-mute sm:text-xs">
+              SIGNED IN // {ROLE_LABELS[user.role].toUpperCase()} // {today.toUpperCase()}
+            </p>
             <h1 className="mt-3 break-words text-3xl sm:text-4xl lg:text-5xl">
               WELCOME BACK, <span className="text-gradient">{firstName(user.name).toUpperCase()}</span>
             </h1>

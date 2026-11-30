@@ -8,7 +8,7 @@ export default function FeaturesSection() {
       <SectionHeading
         align="center"
         title="SYSTEM CAPABILITIES"
-        subtitle="Four core systems keep every room on campus visible, secure and under control."
+        subtitle="Browse rooms, request reservations, check in, and manage campus spaces."
         className="[&_h2]:tracking-[0.12em]"
       />
       <div id="capabilities" className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
