@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { daySlots } from '../../utils/availability.js';
 import { HOURS, addDays, fromISO, hourLabel, hourOf, toISO } from '../../utils/time.js';
+import { serverDaySlots } from '../../utils/serverAvailability.js';
 
 const CELL = {
   free: 'border-ok/30 bg-ok/10 hover:bg-ok/25 cursor-pointer',
@@ -14,10 +14,10 @@ const CELL = {
 const LABEL = { free: 'available', busy: 'booked', mine: 'your booking', past: 'unavailable', closed: 'room closed' };
 export const MAX_WEEKS = 8;
 
-export default function WeeklyCalendar({ room, availability, userId, now, weekOffset, setWeekOffset, selection, onPick }) {
+export default function WeeklyCalendar({ room, availabilityByDate, myBookings, now, weekOffset, setWeekOffset, selection, onPick }) {
   const base = addDays(fromISO(toISO(now)), weekOffset * 7);
   const days = Array.from({ length: 7 }, (_, i) => toISO(addDays(base, i)));
-  const byDay = days.map((d) => daySlots(room, d, availability, userId, now));
+  const byDay = days.map((date) => serverDaySlots(room, date, availabilityByDate[date], myBookings, now));
   const todayISO = toISO(now);
   const sStart = selection.start ? hourOf(selection.start) : null;
   const sEnd = selection.end ? hourOf(selection.end) : null;
@@ -55,7 +55,6 @@ export default function WeeklyCalendar({ room, availability, userId, now, weekOf
               <div className="flex items-center text-xs text-mute">{hourLabel(h)}</div>
               {days.map((d, i) => {
                 const slot = byDay[i][h - HOURS[0]];
-                const isClass = slot.kind === 'academic';
                 const selected = selection.date === d && sStart !== null && sEnd !== null && h >= sStart && h < sEnd;
                 return (
                   <button
@@ -63,14 +62,12 @@ export default function WeeklyCalendar({ room, availability, userId, now, weekOf
                     type="button"
                     disabled={slot.state !== 'free'}
                     onClick={() => onPick(d, h)}
-                    aria-label={`${d} ${hourLabel(h)}: ${isClass ? `scheduled class ${slot.reservation.courseCode}` : LABEL[slot.state]}`}
-                    title={isClass ? `${slot.reservation.courseCode} ${slot.reservation.courseName}, ${slot.reservation.startTime}-${slot.reservation.endTime}` : undefined}
-                    className={`flex h-9 items-center justify-center overflow-hidden rounded border transition-colors ${CELL[isClass ? 'class' : slot.state]} ${
+                    aria-label={`${d} ${hourLabel(h)}: ${LABEL[slot.state]}`}
+                    className={`flex h-9 items-center justify-center overflow-hidden rounded border transition-colors ${CELL[slot.state]} ${
                       selected ? '!border-crimson !bg-crimson/40 shadow-glow' : ''
                     }`}
                   >
                     {slot.state === 'mine' && <Check size={13} className="text-ember" />}
-                    {isClass && <span className="truncate px-0.5 font-display text-[0.6rem] text-warn">{slot.reservation.courseCode}</span>}
                   </button>
                 );
               })}
@@ -80,7 +77,7 @@ export default function WeeklyCalendar({ room, availability, userId, now, weekOf
       </div>
 
       <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs">
-        {[['bg-ok/40 border-ok/40', 'Available'], ['bg-crimson/30 border-crimson/40', 'Booked'], ['bg-warn/25 border-warn/40', 'Scheduled class'], ['bg-ember/30 border-ember/50', 'Your booking'], ['bg-crimson/50 border-crimson', 'Selected']].map(([c, l]) => (
+        {[['bg-ok/40 border-ok/40', 'Available'], ['bg-crimson/30 border-crimson/40', 'Booked'], ['bg-ember/30 border-ember/50', 'Your booking'], ['bg-crimson/50 border-crimson', 'Selected']].map(([c, l]) => (
           <li key={l} className="flex items-center gap-2"><span className={`h-3 w-3 rounded-sm border ${c}`} /> {l}</li>
         ))}
       </ul>

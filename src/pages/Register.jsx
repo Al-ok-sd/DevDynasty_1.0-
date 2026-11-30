@@ -1,41 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, ArrowLeft, BadgeCheck, IdCard, Mail, MailCheck, ShieldCheck, User, UserPlus } from 'lucide-react';
+import { ArrowLeft, IdCard, Mail, MailCheck, ShieldCheck, User, UserPlus } from 'lucide-react';
 import AuthShell from '../components/auth/AuthShell.jsx';
 import PasswordInput from '../components/auth/PasswordInput.jsx';
 import PasswordStrength from '../components/auth/PasswordStrength.jsx';
-import RoleSelector from '../components/auth/RoleSelector.jsx';
 import OtpInput from '../components/auth/OtpInput.jsx';
 import FormAlert from '../components/auth/FormAlert.jsx';
 import Spinner from '../components/auth/Spinner.jsx';
 import { Button, Input } from '../components/ui/index.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
-import { MOCK_OTP, ROLE_HOME, ROLE_LABELS, UNIVERSITY_DOMAIN } from '../data/authData.js';
-import { emailStatus, validateRegister } from '../utils/validators.js';
+import { ROLE_HOME } from '../data/authData.js';
+import { validateRegister } from '../utils/validators.js';
 
 const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: 0.2 } };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 export default function Register() {
-  const { user, register, isEmailTaken } = useAuth();
+  const { user, register, verifyEmail, resendOtp } = useAuth();
   const { addToast } = useApp();
+  const navigate = useNavigate();
 
   const [step, setStep] = useState('form'); // 'form' | 'verify'
-  const [form, setForm] = useState({ name: '', studentId: '', email: '', password: '', confirm: '', role: 'student' });
+  const [form, setForm] = useState({ name: '', studentId: '', email: '', password: '', confirm: '' });
   const [touched, setTouched] = useState({});
   const [sending, setSending] = useState(false);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
+  const [formError, setFormError] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
   const errors = useMemo(
-    () => validateRegister(form, { isEmailTaken, domain: UNIVERSITY_DOMAIN }),
-    [form, isEmailTaken]
+    () => validateRegister(form, {}),
+    [form]
   );
-  const emailState = emailStatus(form.email, UNIVERSITY_DOMAIN);
 
   useEffect(() => {
     if (step !== 'verify' || cooldown <= 0) return undefined;
@@ -51,12 +49,20 @@ export default function Register() {
 
   const sendCode = async () => {
     setSending(true);
-    await sleep(900);
+    setFormError('');
+    const res = await register(form);
     setSending(false);
+    if (!res.ok) {
+      setFormError(res.error);
+      return;
+    }
     setCode('');
     setCodeError('');
-    setCooldown(30);
+    setCooldown(60);
     setStep('verify');
+    if (!res.emailSent) {
+      setCodeError('Your account was created, but the code could not be emailed. Use Resend code after a short wait.');
+    }
   };
 
   const handleSubmit = (e) => {
@@ -69,27 +75,27 @@ export default function Register() {
   const handleVerify = async (e) => {
     e.preventDefault();
     if (code.length < 6) return setCodeError('Enter the 6-digit code.');
-    if (code !== MOCK_OTP) return setCodeError('Invalid verification code. Try again.');
     setVerifying(true);
-    const res = await register(form);
+    const res = await verifyEmail({ email: form.email, otp: code });
     if (res.ok) {
-      addToast({ title: 'Profile created', message: `Signed in as ${ROLE_LABELS[res.user.role]}.`, tone: 'success' });
+      addToast({ title: 'Email verified', message: 'Your account is ready. Sign in to continue.', tone: 'success' });
+      navigate('/login', { replace: true, state: { verifiedEmail: form.email } });
     } else {
       setCodeError(res.error);
       setVerifying(false);
     }
   };
-
-  const emailRight =
-    emailState === 'verified' ? <ShieldCheck size={18} className="mr-1.5 text-ok" /> :
-    emailState === 'wrong-domain' ? <AlertTriangle size={18} className="mr-1.5 text-warn" /> : null;
-
-  const emailHint =
-    emailState === 'verified' ? (
-      <span className="inline-flex items-center gap-1 font-medium text-ok"><BadgeCheck size={13} /> UNIVERSITY DOMAIN VERIFIED</span>
-    ) : (
-      `Must be a @${UNIVERSITY_DOMAIN} address.`
-    );
+  const resendCode = async () => {
+    setSending(true);
+    const res = await resendOtp(form.email);
+    setSending(false);
+    if (!res.ok) {
+      setCodeError(res.error);
+      return;
+    }
+    setCodeError('If the account exists and is not yet verified, a new code has been sent.');
+    setCooldown(60);
+  };
 
   return (
     <AuthShell
@@ -125,10 +131,10 @@ export default function Register() {
                 value={form.studentId} onChange={set('studentId')} onBlur={blur('studentId')} error={show('studentId')} />
             </div>
 
-            <Input label="University Email" icon={Mail} type="email" autoComplete="email"
-              placeholder={`you@${UNIVERSITY_DOMAIN}`}
+            <Input label="Email" icon={Mail} type="email" autoComplete="email"
+            placeholder="you@university.edu"
               value={form.email} onChange={set('email')} onBlur={blur('email')}
-              error={show('email')} hint={emailHint} right={emailRight} />
+            error={show('email')} />
 
             <div className="grid gap-5 sm:grid-cols-2">
               <PasswordInput autoComplete="new-password" placeholder="Create a password"
@@ -138,11 +144,8 @@ export default function Register() {
             </div>
             <PasswordStrength password={form.password} />
 
-            <div>
-              <span className="hud-label mb-2 block">Role</span>
-              <RoleSelector value={form.role} onChange={(role) => setForm((f) => ({ ...f, role }))} />
-            </div>
-
+            <FormAlert>{formError}</FormAlert>
+            <p className="text-xs text-mute">New registrations receive student access. Administrators assign staff roles.</p>
             <Button type="submit" size="lg" className="w-full" disabled={sending} icon={sending ? Spinner : UserPlus}>
               {sending ? 'SENDING VERIFICATION CODE...' : 'CREATE ACCOUNT'}
             </Button>
@@ -154,7 +157,7 @@ export default function Register() {
               <p className="mt-3 text-sm">
                 We sent a 6-digit code to <span className="font-semibold text-ink">{form.email}</span>.
               </p>
-              <p className="mt-1 text-xs text-warn">Demo mode: use code {MOCK_OTP}</p>
+              <p className="mt-1 text-xs text-mute">Enter the 6-digit code sent to your email.</p>
             </div>
 
             <OtpInput value={code} onChange={(v) => { setCode(v); setCodeError(''); }} error={!!codeError} />
@@ -170,7 +173,7 @@ export default function Register() {
               </button>
               <button
                 type="button"
-                onClick={sendCode}
+                onClick={resendCode}
                 disabled={cooldown > 0 || sending}
                 className="text-mute transition-colors hover:text-crimson disabled:pointer-events-none disabled:opacity-50"
               >

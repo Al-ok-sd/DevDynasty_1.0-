@@ -6,23 +6,22 @@ import AuthShell from '../components/auth/AuthShell.jsx';
 import PasswordInput from '../components/auth/PasswordInput.jsx';
 import FormAlert from '../components/auth/FormAlert.jsx';
 import Spinner from '../components/auth/Spinner.jsx';
-import { Button, Checkbox, Input } from '../components/ui/index.js';
+import { Button, Input } from '../components/ui/index.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
-import { MOCK_USERS, ROLE_HOME, ROLE_LABELS } from '../data/authData.js';
+import { ROLE_HOME } from '../data/authData.js';
 import { EMAIL_RE } from '../utils/validators.js';
 
 const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: 0.2 } };
 
 export default function Login() {
-  const { user, login } = useAuth();
+  const { user, login, requestPasswordReset } = useAuth();
   const { addToast } = useApp();
   const location = useLocation();
 
   const [view, setView] = useState('login'); // 'login' | 'forgot'
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(location.state?.verifiedEmail ?? '');
   const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -48,7 +47,7 @@ export default function Login() {
     if (Object.keys(errs).length) return;
 
     setLoading(true);
-    const res = await login({ email, password, remember });
+    const res = await login({ email, password });
     if (res.ok) {
       addToast({ title: 'Access granted', message: `Welcome back, ${res.user.name}.`, tone: 'success' });
     } else {
@@ -63,16 +62,10 @@ export default function Login() {
     setErrors(emailErr ? { email: emailErr } : {});
     if (emailErr) return;
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 800));
+    const res = await requestPasswordReset(email);
     setLoading(false);
-    setResetSent(true);
-  };
-
-  const fillDemo = (u) => {
-    setEmail(u.email);
-    setPassword(u.password);
-    setErrors({});
-    setFormError('');
+    if (res.ok) setResetSent(true);
+    else setFormError(res.error);
   };
 
   const switchView = (v) => {
@@ -116,8 +109,7 @@ export default function Login() {
               onChange={(e) => setPassword(e.target.value)}
               error={errors.password}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Checkbox label="Remember me" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <div className="flex justify-end">
               <button type="button" onClick={() => switchView('forgot')} className="text-sm text-mute transition-colors hover:text-crimson">
                 Forgot password?
               </button>
@@ -126,21 +118,6 @@ export default function Login() {
               {loading ? 'VERIFYING IDENTITY...' : 'LOGIN'}
             </Button>
 
-            <div className="rounded-md border border-dashed border-line p-3">
-              <p className="hud-label mb-2">DEMO ACCESS // MOCK USERS</p>
-              <div className="flex flex-wrap gap-2">
-                {MOCK_USERS.map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => fillDemo(u)}
-                    className="rounded border border-line px-2.5 py-1 font-display text-xs text-mute transition-colors hover:border-crimson/60 hover:text-ink"
-                  >
-                    {ROLE_LABELS[u.role]}
-                  </button>
-                ))}
-              </div>
-            </div>
           </motion.form>
         ) : (
           <motion.form key="forgot" {...fade} onSubmit={handleReset} noValidate className="space-y-5">
@@ -150,7 +127,8 @@ export default function Login() {
               </div>
             ) : (
               <>
-                <p className="text-center text-sm">Enter your university email and we will send a password reset link.</p>
+                <FormAlert>{formError}</FormAlert>
+                <p className="text-center text-sm">Enter your email and we will send a password reset link if an account exists.</p>
                 <Input
                   label="University Email"
                   icon={Mail}

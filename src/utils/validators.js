@@ -26,11 +26,11 @@ export function validateRegister(f, { isEmailTaken, domain }) {
 
   if (!/^[A-Za-z0-9-]{4,16}$/.test(f.studentId.trim())) e.studentId = 'Enter a valid ID (4-16 letters, numbers or dashes).';
 
-  const status = emailStatus(f.email, domain);
+  const status = emailStatus(f.email, domain || '');
   if (status === 'empty') e.email = 'University email is required.';
   else if (status === 'invalid') e.email = 'Enter a valid email address.';
-  else if (status === 'wrong-domain') e.email = `Use your university email (@${domain}).`;
-  else if (isEmailTaken(f.email)) e.email = 'This email is already registered.';
+  else if (domain && status === 'wrong-domain') e.email = `Use your university email (@${domain}).`;
+  else if (isEmailTaken?.(f.email)) e.email = 'This email is already registered.';
 
   if (!f.password) e.password = 'Password is required.';
   else if (f.password.length < 8) e.password = 'Use at least 8 characters.';

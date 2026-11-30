@@ -8,15 +8,13 @@ import RoomFormModal from '../../components/admin/RoomFormModal.jsx';
 import RoomQRModal from '../../components/admin/RoomQRModal.jsx';
 import { RoomStatusBadge } from '../../components/admin/badges.jsx';
 import { SELECT_SM, TD, TH, TR } from '../../components/admin/table.js';
-import { Button, ConfirmModal, Input, Select } from '../../components/ui/index.js';
+import { Button, ConfirmModal, Input, Modal, Select } from '../../components/ui/index.js';
 import { ROOM_TYPES, floorLabel, typeLabel } from '../../data/rooms.js';
 import { useApp } from '../../context/AppContext.jsx';
-import { useAudit } from '../../context/AuditContext.jsx';
-import { useAuth } from '../../context/AuthContext.jsx';
 import { useBookings } from '../../context/BookingContext.jsx';
-import { upcomingClassCount } from '../../utils/roomAvailability.js';
 import { useRooms } from '../../context/RoomContext.jsx';
 import { adminCanCancel } from '../../utils/bookings.js';
+import { getAffectedBookings, updateMaintenance } from '../../api/admin.js';
 
 const PAGE = 8;
 const STATUS_FILTER = [
@@ -26,12 +24,9 @@ const STATUS_FILTER = [
 const TYPE_FILTER = [{ value: 'all', label: 'All types' }, ...ROOM_TYPES];
 
 export default function ManageRooms() {
-  const { user } = useAuth();
-  const { rooms, buildings, addRoom, updateRoom, deleteRoom } = useRooms();
-  const { bookings, availability, now, cancelRoomBookings } = useBookings();
-  const { log } = useAudit();
+  const { rooms, buildings, addRoom, updateRoom, deleteRoom, refreshRooms } = useRooms();
+  const { bookings, now } = useBookings();
   const { addToast } = useApp();
-  const actor = user.email;
 
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('all');
@@ -40,6 +35,8 @@ export default function ManageRooms() {
   const [form, setForm] = useState({ open: false, mode: 'add', room: null });
   const [deleting, setDeleting] = useState(null);
   const [qrRoom, setQrRoom] = useState(null);
+  const [maintenancePlan, setMaintenancePlan] = useState(null);
+  const [maintenanceBusy, setMaintenanceBusy] = useState(false);
 
   const live = (roomId) => bookings.filter((b) => b.roomId === roomId && adminCanCancel(b, now)).length;
 
@@ -48,7 +45,7 @@ export default function ManageRooms() {
     return rooms.filter((r) =>
       (status === 'all' || r.status === status) &&
       (type === 'all' || r.type === type) &&
-      (!s || [r.name, r.id, r.building].some((v) => v.toLowerCase().includes(s)))
+      (!s || [r.name, r.roomId, r.building].some((v) => v.toLowerCase().includes(s)))
     );
   }, [rooms, q, status, type]);
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
@@ -56,39 +53,84 @@ export default function ManageRooms() {
   const rows = list.slice((current - 1) * PAGE, current * PAGE);
   const filter = (setter) => (e) => { setter(e.target.value); setPage(1); };
 
-  const changeStatus = (room, next) => {
-    updateRoom(room.id, { status: next, maintenanceNote: next === 'maintenance' ? room.maintenanceNote || 'Scheduled maintenance in progress.' : '' });
-    log({ type: 'room', actor, severity: next === 'available' ? 'info' : 'warning', message: `Set ${room.name} to ${next}` });
-    const n = live(room.id);
-    const c = upcomingClassCount(room.id, availability.academic, now);
-    const classNote = c ? ` ${c} upcoming academic class${c === 1 ? '' : 'es'} keep${c === 1 ? 's' : ''} this room until an admin moves or cancels ${c === 1 ? 'it' : 'them'} in Academic Scheduling.` : '';
-    addToast(next !== 'available' && (n || c)
-      ? { title: `${room.name} is now ${next}`, message: `${n ? `${n} live booking${n === 1 ? ' is' : 's are'} still scheduled. Cancel them from All Bookings if needed.` : ''}${classNote}`.trim(), tone: 'warning' }
-      : { title: 'Availability updated', message: `${room.name} is now ${next}.`, tone: 'success' });
+  const applyMaintenance = async (room, bookingAction) => {
+    setMaintenanceBusy(true);
+    try {
+      const result = await updateMaintenance(room.id, {
+        status: 'maintenance',
+        reason: room.maintenanceNote || 'Scheduled maintenance by an administrator.',
+        ...(bookingAction && { bookingAction }),
+      });
+      await refreshRooms();
+      addToast({ title: 'Maintenance scheduled', message: result.message, tone: 'warning' });
+      setMaintenancePlan(null);
+    } catch (error) {
+      addToast({ title: 'Could not schedule maintenance', message: error.message, tone: 'danger' });
+    } finally {
+      setMaintenanceBusy(false);
+    }
   };
 
-  const save = (data) => {
+  const changeStatus = async (room, next) => {
+    if (room.status === next) return;
+    if (next === 'maintenance') {
+      try {
+        const result = await getAffectedBookings(room.id, { page: 1, limit: 1 });
+        if (result.summary.total > 0) setMaintenancePlan({ room, count: result.summary.total });
+        else await applyMaintenance(room);
+      } catch (error) {
+        addToast({ title: 'Could not check room bookings', message: error.message, tone: 'danger' });
+      }
+      return;
+    }
+
+    if (room.status === 'maintenance' && next === 'available') {
+      try {
+        const result = await updateMaintenance(room.id, { status: 'available' });
+        await refreshRooms();
+        addToast({ title: 'Room restored', message: result.message, tone: 'success' });
+      } catch (error) {
+        addToast({ title: 'Availability update failed', message: error.message, tone: 'danger' });
+      }
+      return;
+    }
+
+    const result = await updateRoom(room.id, { status: next });
+    if (!result.ok) {
+      addToast({ title: 'Availability update failed', message: result.error, tone: 'danger' });
+      return;
+    }
+    addToast({ title: 'Availability updated', message: `${room.name} is now ${next}.`, tone: 'success' });
+  };
+
+  const save = async (data) => {
     if (form.mode === 'add') {
-      const res = addRoom(data);
+      const res = await addRoom(data);
       if (res.ok) {
-        log({ type: 'room', actor, message: `Added room ${data.name} (${data.id})` });
         addToast({ title: 'Room added', message: `${data.name} is now listed.`, tone: 'success' });
       }
       return res;
     }
-    updateRoom(data.id, data);
-    log({ type: 'room', actor, message: `Edited room ${data.name} (${data.id})` });
+    const res = await updateRoom(form.room.id, data);
+    if (!res.ok) return res;
     addToast({ title: 'Room updated', message: `${data.name} was saved.`, tone: 'success' });
     return { ok: true };
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const r = deleting;
-    const n = cancelRoomBookings(r.id, 'Room removed by an administrator.');
-    const c = upcomingClassCount(r.id, availability.academic, now); // classes are kept; the admin must move or cancel them
-    deleteRoom(r.id);
-    log({ type: 'room', actor, severity: 'warning', message: `Deleted room ${r.name} (${r.id}); ${n} booking${n === 1 ? '' : 's'} cancelled` });
-    addToast({ title: 'Room deleted', message: `${r.name} was removed${n ? ` and ${n} booking${n === 1 ? '' : 's'} cancelled` : ''}.${c ? ` ${c} upcoming academic class${c === 1 ? '' : 'es'} still point${c === 1 ? 's' : ''} to this room: move or cancel ${c === 1 ? 'it' : 'them'} in Academic Scheduling.` : ''}`, tone: 'warning' });
+    const result = await deleteRoom(r.id);
+    if (!result.ok) {
+      addToast({ title: 'Room could not be deleted', message: result.error, tone: 'danger' });
+      return;
+    }
+    addToast({
+      title: result.action === 'deactivated' ? 'Room deactivated' : 'Room deleted',
+      message: result.action === 'deactivated'
+        ? `${r.name} has booking history and was retained as inactive.`
+        : `${r.name} was permanently removed.`,
+      tone: 'warning',
+    });
     setDeleting(null);
   };
 
@@ -116,7 +158,7 @@ export default function ManageRooms() {
               <tr key={r.id} className={TR}>
                 <td className={TD}>
                   <Link to={`/rooms/${r.id}`} className="font-display font-semibold text-ink hover:text-crimson">{r.name}</Link>
-                  <p className="text-xs">ID {r.id}{r.requiresApproval ? ' · approval required' : ''}</p>
+                  <p className="text-xs">ID {r.roomId}{r.requiresApproval ? ' · approval required' : ''}</p>
                   {r.status === 'maintenance' && r.maintenanceNote && <p className="mt-0.5 max-w-[240px] truncate text-xs text-warn">{r.maintenanceNote}</p>}
                 </td>
                 <td className={TD}>{typeLabel(r.type)}</td>
@@ -148,14 +190,32 @@ export default function ManageRooms() {
       </div>
       <div className="mt-4"><Pager page={current} total={list.length} pageSize={PAGE} onChange={setPage} /></div>
 
-      <RoomFormModal open={form.open} mode={form.mode} room={form.room} buildings={buildings} existingIds={rooms.map((r) => r.id)}
+      <RoomFormModal open={form.open} mode={form.mode} room={form.room} buildings={buildings} existingIds={rooms.map((r) => r.roomId)}
         onSave={save} onClose={() => setForm((f) => ({ ...f, open: false }))} />
 
       <RoomQRModal room={qrRoom} onClose={() => setQrRoom(null)} />
 
       <ConfirmModal open={!!deleting} onClose={() => setDeleting(null)} onConfirm={confirmDelete}
         title="DELETE ROOM?" confirmLabel="DELETE ROOM" cancelLabel="KEEP ROOM"
-        message={deleting ? `${deleting.name} will be removed permanently. ${live(deleting.id)} live booking(s) will be cancelled.` : ''} />
+        message={deleting ? `${deleting.name} will be removed if it has no booking history or active bookings. Existing bookings are never silently cancelled.` : ''} />
+
+      <Modal open={!!maintenancePlan} onClose={() => !maintenanceBusy && setMaintenancePlan(null)} label="Choose maintenance booking action">
+        {maintenancePlan && (
+          <div>
+            <h2 className="text-xl sm:text-2xl">SCHEDULE MAINTENANCE?</h2>
+            <p className="mt-2 text-sm">{maintenancePlan.count} upcoming booking(s) use {maintenancePlan.room.name}. Choose what happens to them before maintenance starts.</p>
+            <div className="mt-6 flex flex-col gap-3">
+              <Button disabled={maintenanceBusy} onClick={() => applyMaintenance(maintenancePlan.room, 'cancel')}>
+                {maintenanceBusy ? 'UPDATING...' : 'CANCEL BOOKINGS & NOTIFY OWNERS'}
+              </Button>
+              <Button variant="secondary" disabled={maintenanceBusy} onClick={() => applyMaintenance(maintenancePlan.room, 'keep')}>
+                KEEP BOOKINGS FOR REVIEW
+              </Button>
+              <Button variant="ghost" disabled={maintenanceBusy} onClick={() => setMaintenancePlan(null)}>DO NOT SCHEDULE</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

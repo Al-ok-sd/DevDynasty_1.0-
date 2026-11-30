@@ -1,17 +1,8 @@
-// Room check-in rules (MOCK). Each room has one fixed QR code on its door that opens /checkin/<roomId>.
-// The user then confirms with their booking ID. This is a demonstration, not real access control.
+// The app verifies check-in through the server. These local policy helpers remain for offline availability tests.
 import { CHECKIN_GRACE_MIN, pad } from './time.js';
 import { checkInOpens, effectiveStatus, graceEnd, startOf } from './bookings.js';
 
 export const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-
-export const roomQrUrl = (roomId) => `${typeof window !== 'undefined' ? window.location.origin : ''}/checkin/${roomId}`;
-
-// Accepts a full URL or just a path containing /checkin/<ROOM-ID>.
-export function parseRoomQr(text) {
-  const m = /\/checkin\/([A-Za-z0-9-]+)/.exec(String(text));
-  return m ? m[1].toUpperCase() : null;
-}
 
 const deny = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
 
@@ -44,8 +35,8 @@ export function evaluateCheckIn({ roomId, bookingId, userId, bookings, now, getR
 export function checkInState(b, now) {
   if (b.status === 'pending') return { label: 'Awaiting approval', tone: 'warning', open: false };
   if (b.checkedInAt) return { label: `Checked in ${hhmm(new Date(b.checkedInAt))}`, tone: 'success', open: false };
-  const opens = checkInOpens(b);
-  const closes = graceEnd(b);
+  const opens = b.checkInWindow?.opensAt ? new Date(b.checkInWindow.opensAt) : checkInOpens(b);
+  const closes = b.checkInWindow?.closesAt ? new Date(b.checkInWindow.closesAt) : graceEnd(b);
   if (now < opens) return { label: `Check-in opens ${hhmm(opens)}`, tone: 'neutral', open: false };
   if (now < closes) return { label: `Check-in OPEN until ${hhmm(closes)}`, tone: 'success', open: true };
   return { label: 'Check-in closed', tone: 'danger', open: false };

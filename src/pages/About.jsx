@@ -8,7 +8,7 @@ const STEPS = [
   { icon: ShieldCheck, title: 'Verify identity', text: 'Sign in with your Presidency University email. Role-based access keeps each account in its lane.' },
   { icon: Search, title: 'Find a space', text: 'Filter classrooms, labs, seminar rooms and halls by type, size, building, date and time.' },
   { icon: CalendarCheck, title: 'Reserve', text: 'Conflicts are blocked before they happen. Some rooms confirm instantly, others go to approval.' },
-  { icon: QrCode, title: 'Check in', text: 'Scan the QR code on the room door and confirm your booking ID. No check-in within 10 minutes of the start and the room is released.' },
+  { icon: QrCode, title: 'Check in', text: 'Scan the door QR. The server verifies your account, room, booking, and check-in window; the record does not unlock a physical door.' },
 ];
 
 const ROLES = [
@@ -51,8 +51,8 @@ export default function About() {
             conflicts, routes sensitive rooms to an administrator and confirms you arrived when you scan the QR code on the room door.
           </p>
           <p className="mt-4 text-sm">
-            This is a frontend prototype built for a hackathon. All data is mock data stored in your browser, and the QR check is a
-            simulation, not real access control.
+            Account, room, booking, and check-in data are handled by the CampusSpace API. Academic schedules and preview settings are
+            still browser-local. QR check-in records attendance but does not control a physical door lock.
           </p>
         </Card>
       </section>

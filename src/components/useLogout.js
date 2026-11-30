@@ -8,11 +8,13 @@ export default function useLogout() {
   const { logout } = useAuth();
   const { addToast } = useApp();
   const navigate = useNavigate();
-  return () => {
+  return async () => {
+    const result = await logout();
     startTransition(() => {
       navigate('/');
-      logout();
     });
-    addToast({ title: 'Signed out', message: 'Your session has ended.', tone: 'info' });
+    addToast(result.ok
+      ? { title: 'Signed out', message: 'Your session has ended.', tone: 'info' }
+      : { title: 'Signed out locally', message: result.error, tone: 'warning' });
   };
 }
