@@ -5,12 +5,12 @@ import RoomImage from './RoomImage.jsx';
 import { Badge, Card } from '../ui/index.js';
 import { floorLabel, typeLabel } from '../../data/rooms.js';
 import { facilityInfo } from '../../data/facilities.js';
-import { fmtDate, hourLabel } from '../../utils/time.js';
+import { fmtDate } from '../../utils/time.js';
 
 export default function RoomCard({ room, status, free, range, date, index }) {
   const available = status === 'available';
   const offline = status === 'offline';
-  const query = `?date=${date}${range ? `&start=${hourLabel(range.s)}&end=${hourLabel(range.e)}` : ''}`;
+  const query = `?date=${date}${range ? `&start=${range.startTime}&end=${range.endTime}` : ''}`;
   const shown = room.facilities.slice(0, 4);
   const extra = room.facilities.length - shown.length;
 
@@ -62,7 +62,7 @@ export default function RoomCard({ room, status, free, range, date, index }) {
                 {offline
                   ? 'Not open for booking'
                   : range
-                  ? available ? `Free ${hourLabel(range.s)}-${hourLabel(range.e)}` : 'Slot unavailable'
+                  ? available ? `Free ${range.startTime}-${range.endTime}` : 'Slot unavailable'
                   : `${free.length} slot${free.length === 1 ? '' : 's'} free, ${fmtDate(date)}`}
               </span>
               <span className="flex items-center gap-1 font-display text-xs tracking-wider text-ink transition-colors group-hover:text-crimson">

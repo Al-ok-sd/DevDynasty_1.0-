@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Badge, Card, SectionHeading } from '../ui/index.js';
+import { Card, SectionHeading } from '../ui/index.js';
 import { FEATURES } from '../../data/landingData.js';
 
 export default function FeaturesSection() {
@@ -25,7 +25,6 @@ export default function FeaturesSection() {
                 <span className="flex h-12 w-12 items-center justify-center rounded-md border border-crimson/50 bg-crimson-soft text-crimson shadow-glow">
                   <f.icon size={24} />
                 </span>
-                <Badge tone="success">Online</Badge>
               </div>
               <h3 className="mt-6 text-ink">{f.title}</h3>
               <p className="mt-2 text-sm">{f.text}</p>

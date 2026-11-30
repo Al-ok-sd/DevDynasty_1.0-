@@ -6,7 +6,8 @@ import { buildSeed } from '../src/data/seedBookings.js';
 import * as ops from '../src/utils/academicOps.js';
 import { effective } from '../src/utils/academic.js';
 import { checkRoomAvailability, classesOn, reservationsFor, upcomingClassCount, describeReservation } from '../src/utils/roomAvailability.js';
-import { daySlots, freeHours, rangeCheck } from '../src/utils/availability.js';
+import { daySlots, freeHours, rangeCheck, rangeCheckMinutes } from '../src/utils/availability.js';
+import { serverDaySlots } from '../src/utils/serverAvailability.js';
 import { effectiveStatus, isNoShow, validateBookingForm, nextId, buildStats, weeklySeries } from '../src/utils/bookings.js';
 import { evaluateCheckIn } from '../src/utils/checkin.js';
 import { occupancy } from '../src/utils/analytics.js';
@@ -72,6 +73,23 @@ test('3. adjacent intervals do not conflict; any real overlap does (minute preci
 test('3b. other days and other rooms are unaffected', () => {
   assert.equal(validate(ctx0, form('2026-12-07', '10:00', '11:00')).range, undefined); // Monday
   assert.equal(validate(ctx0, form(SUN, '10:00', '11:00'), R2).range, undefined);
+});
+test('3c. half-hour bookings validate and conflicts report an hour, not a minute count', () => {
+  assert.equal(validate(ctx0, form(SUN, '10:30', '11:00'), R2).range, undefined);
+  const conflict = rangeCheckMinutes(room(R1), SUN, 10 * 60 + 30, 11 * 60, ctx0, 'u-1001', NOW);
+  assert.equal(conflict.free, false);
+  assert.equal(conflict.conflictHour, 10);
+});
+test('3d. server campus date and time govern the current-day calendar', () => {
+  const data = {
+    campusToday: SUN,
+    campusTime: '12:15',
+    isBookable: true,
+    availableSlots: [{ startTime: '12:30', endTime: '20:00' }],
+  };
+  const slots = serverDaySlots(room(R2), SUN, data, [], NOW);
+  assert.equal(slots.find((slot) => slot.hour === 10).state, 'past');
+  assert.equal(slots.find((slot) => slot.hour === 13).state, 'free');
 });
 
 console.log('\n4-7. Cancellation, reschedule and room change release / reserve rooms');

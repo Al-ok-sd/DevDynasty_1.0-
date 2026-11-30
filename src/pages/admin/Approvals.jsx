@@ -85,7 +85,7 @@ export default function Approvals() {
       <ReasonModal open={!!rejecting} title="REJECT REQUEST?" confirmLabel="REJECT"
         message={rejecting ? `${rejecting.id} from ${rejecting.userName} will be rejected. The reason is shown to the user.` : ''}
         onClose={() => setRejecting(null)}
-        onConfirm={(note) => { actions.reject(rejecting, note); setRejecting(null); }} />
+        onConfirm={(note) => actions.reject(rejecting, note)} />
     </div>
   );
 }

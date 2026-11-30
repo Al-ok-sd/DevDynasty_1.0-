@@ -51,9 +51,7 @@ export default function AllBookings() {
 
   const confirmReason = (note) => {
     const { kind, booking } = reason;
-    if (kind === 'reject') actions.reject(booking, note);
-    else actions.cancel(booking, note);
-    setReason(null);
+    return kind === 'reject' ? actions.reject(booking, note) : actions.cancel(booking, note);
   };
 
   return (

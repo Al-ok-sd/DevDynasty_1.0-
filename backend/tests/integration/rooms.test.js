@@ -1,6 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, assertErrorShape, nextRoomCode, dateIn, FAKE_ID } from '../helpers/setup.js';
+import env from '../../src/config/env.js';
 
 let t;
 let admin;
@@ -189,6 +190,14 @@ describe('availability', () => {
     const res = await t.api('GET', `/rooms/${room._id}/availability?date=${dateIn(3)}`, { token: student.token });
     assert.equal(res.status, 200);
     assert.equal(res.body.data.isBookable, true);
+    assert.match(res.body.data.campusToday, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(res.body.data.campusTime, /^\d{2}:\d{2}$/);
+    assert.equal(res.body.data.campusTimezone, env.timezone);
+    assert.deepEqual(res.body.data.bookingPolicy, {
+      slotMinutes: env.booking.slotMinutes,
+      maxDurationMinutes: env.booking.maxDurationMinutes,
+      maxAdvanceDays: env.booking.maxAdvanceDays,
+    });
     assert.deepEqual(res.body.data.availableSlots, [{ startTime: '08:00', endTime: '20:00' }]);
     assert.deepEqual(res.body.data.occupiedSlots, []);
   });

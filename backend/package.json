@@ -17,7 +17,7 @@
     "test:integration": "node tests/run.js integration"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.0.0"
   },
   "license": "ISC",
   "dependencies": {
@@ -31,7 +31,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
-    "nodemailer": "^6.9.16",
+    "nodemailer": "^10.6.2",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

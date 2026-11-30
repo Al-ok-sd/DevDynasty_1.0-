@@ -2,10 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 const KEY = 'campusspace.settings.v1';
 export const DEFAULT_SETTINGS = {
-  lockdown: false, // blocks all new reservations
-  requireApprovalAll: false, // every booking starts as pending
-  autoApproveTeachers: true, // teacher bookings skip approval
-  emailNotifications: true, // mock only
+  lockdown: false,
+  requireApprovalAll: false,
+  autoApproveTeachers: true,
+  emailNotifications: true,
 };
 
 const SettingsContext = createContext(null);
@@ -31,7 +31,7 @@ export function SettingsProvider({ children }) {
     }
   }, [settings]);
 
-  const update = useCallback((patch) => setSettings((s) => ({ ...s, ...patch })), []);
+  const update = useCallback((patch) => setSettings((current) => ({ ...current, ...patch })), []);
   const resetSettings = useCallback(() => setSettings(DEFAULT_SETTINGS), []);
 
   const value = useMemo(() => ({ settings, update, resetSettings }), [settings, update, resetSettings]);
@@ -39,7 +39,7 @@ export function SettingsProvider({ children }) {
 }
 
 export function useSettings() {
-  const ctx = useContext(SettingsContext);
-  if (!ctx) throw new Error('useSettings must be used inside <SettingsProvider>');
-  return ctx;
+  const context = useContext(SettingsContext);
+  if (!context) throw new Error('useSettings must be used inside <SettingsProvider>');
+  return context;
 }

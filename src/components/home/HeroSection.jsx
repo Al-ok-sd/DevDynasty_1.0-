@@ -3,6 +3,7 @@ import { ArrowRight, Building2 } from 'lucide-react';
 import HeroBackdrop from './HeroBackdrop.jsx';
 import HudPanel from './HudPanel.jsx';
 import { Button, StatusIndicator } from '../ui/index.js';
+import { useRooms } from '../../context/RoomContext.jsx';
 
 const container = { hidden: {}, show: { transition: { staggerChildren: 0.13, delayChildren: 0.25 } } };
 const item = {
@@ -11,6 +12,9 @@ const item = {
 };
 
 export default function HeroSection() {
+  const { loading, error } = useRooms();
+  const status = loading ? 'ROOM SERVICE CONNECTING' : error ? 'ROOM SERVICE UNAVAILABLE' : 'ROOM SERVICE CONNECTED';
+
   return (
     <section className="relative isolate flex min-h-[calc(100svh-72px)] items-center overflow-hidden">
       {/* scene */}
@@ -27,7 +31,7 @@ export default function HeroSection() {
             variants={item}
             className="glass inline-flex items-center rounded-full px-4 py-2 font-display text-xs font-medium tracking-[0.14em] text-ink sm:text-sm"
           >
-            <StatusIndicator tone="success" pulse label="SYSTEM STATUS: CAMPUS NETWORK OPERATIONAL" className="text-ink" />
+            <StatusIndicator tone={loading ? 'warning' : error ? 'danger' : 'success'} pulse label={status} className="text-ink" />
           </motion.div>
 
           <motion.h1

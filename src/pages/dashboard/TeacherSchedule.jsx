@@ -132,7 +132,10 @@ export default function TeacherSchedule() {
 
   return (
     <div className="space-y-6">
-      <SectionHeading as="h1" title="MY ACADEMIC SCHEDULE" subtitle="Your official classes for the semester. You can cancel an upcoming class before it starts." className="[&_h1]:text-3xl sm:[&_h1]:text-4xl" />
+      <SectionHeading as="h1" title="MY ACADEMIC SCHEDULE" subtitle="Local schedule preview. Changes are not shared or enforced by the room-booking API." className="[&_h1]:text-3xl sm:[&_h1]:text-4xl" />
+      <p role="note" className="rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-ink">
+        This browser-only schedule is not the authoritative campus timetable and does not reserve rooms on the server.
+      </p>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => (

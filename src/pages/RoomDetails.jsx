@@ -13,25 +13,23 @@ import { facilityInfo } from '../data/facilities.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useBookings } from '../context/BookingContext.jsx';
 import { useRooms } from '../context/RoomContext.jsx';
-import { useSettings } from '../context/SettingsContext.jsx';
 import { serverDaySlots, rangeIsAvailable } from '../utils/serverAvailability.js';
-import { DAY_MS, MAX_DAYS, MAX_HOURS, addDays, fmtDate, fromISO, hourLabel, hourOf, toISO } from '../utils/time.js';
+import { DAY_MS, MAX_DAYS, MAX_HOURS, addDays, durationLabel, fmtDate, fromISO, hourLabel, minutesOf, toISO } from '../utils/time.js';
 import { useApp } from '../context/AppContext.jsx';
 
 export default function RoomDetails() {
   const { roomId } = useParams();
-  const { getRoom, getAvailability } = useRooms();
-  const { settings } = useSettings();
+  const { getRoom, getAvailability, loading: roomsLoading, error: roomsError, refreshRooms } = useRooms();
   const room = getRoom(roomId);
   const [params] = useSearchParams();
   const location = useLocation();
   const { user } = useAuth();
   const { myBookings, now, createBooking } = useBookings();
   const { addToast } = useApp();
-  const todayISO = toISO(now);
+  const browserTodayISO = toISO(now);
 
   const qDate = params.get('date');
-  const initialDate = qDate && qDate >= todayISO ? qDate : todayISO;
+  const initialDate = qDate && qDate >= browserTodayISO ? qDate : browserTodayISO;
   const [form, setForm] = useState({
     date: initialDate, start: params.get('start') ?? '', end: params.get('end') ?? '', purpose: '', participants: '1',
   });
@@ -41,11 +39,27 @@ export default function RoomDetails() {
   const [confirmed, setConfirmed] = useState(null);
   const [availabilityByDate, setAvailabilityByDate] = useState({});
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [availabilityRequest, setAvailabilityRequest] = useState(0);
+  const serverTodayISO = Object.values(availabilityByDate).find((availability) => availability.campusToday)?.campusToday;
+  const todayISO = serverTodayISO ?? browserTodayISO;
   const [weekOffset, setWeekOffset] = useState(() =>
-    Math.min(MAX_WEEKS, Math.max(0, Math.floor(Math.round((fromISO(initialDate) - fromISO(todayISO)) / DAY_MS) / 7)))
+    Math.min(MAX_WEEKS, Math.max(0, Math.floor(Math.round((fromISO(initialDate) - fromISO(browserTodayISO)) / DAY_MS) / 7)))
   );
 
   const slotDate = form.date && form.date >= todayISO ? form.date : todayISO;
+  const bookingPolicy = availabilityByDate[form.date]?.bookingPolicy
+    ?? availabilityByDate[todayISO]?.bookingPolicy;
+  const maxAdvanceDays = bookingPolicy?.maxAdvanceDays ?? MAX_DAYS;
+  const maxDurationMinutes = bookingPolicy?.maxDurationMinutes ?? MAX_HOURS * 60;
+  const retryAvailability = () => setAvailabilityRequest((request) => request + 1);
+  useEffect(() => {
+    if (form.date < todayISO) {
+      setForm((current) => ({ ...current, date: todayISO }));
+      setWeekOffset(0);
+    }
+  }, [todayISO, form.date]);
+
   useEffect(() => {
     if (!room) return undefined;
     let active = true;
@@ -53,6 +67,7 @@ export default function RoomDetails() {
     const dates = new Set(Array.from({ length: 7 }, (_, index) => toISO(addDays(base, index))));
     dates.add(slotDate);
     setAvailabilityLoading(true);
+    setAvailabilityError('');
     Promise.all([...dates].map(async (date) => {
       try {
         return [date, await getAvailability(room.id, date)];
@@ -62,14 +77,19 @@ export default function RoomDetails() {
     })).then((entries) => {
       if (!active) return;
       const failures = entries.filter(([, value]) => value.error);
-      setAvailabilityByDate((current) => ({ ...current, ...Object.fromEntries(entries.filter(([, value]) => !value.error)) }));
+      setAvailabilityByDate((current) => {
+        const next = { ...current };
+        failures.forEach(([date]) => { delete next[date]; });
+        return { ...next, ...Object.fromEntries(entries.filter(([, value]) => !value.error)) };
+      });
+      setAvailabilityError(failures[0]?.[1].error ?? '');
       if (failures.length) {
         addToast({ title: 'Availability could not be loaded', message: failures[0][1].error, tone: 'danger' });
       }
       setAvailabilityLoading(false);
     });
     return () => { active = false; };
-  }, [room?.id, todayISO, weekOffset, slotDate, getAvailability, addToast]);
+  }, [room?.id, todayISO, weekOffset, slotDate, getAvailability, addToast, availabilityRequest]);
 
   const errors = useMemo(
     () => {
@@ -77,16 +97,17 @@ export default function RoomDetails() {
       const result = {};
       if (!form.date) result.date = 'Select a booking date.';
       else if (form.date < todayISO) result.date = 'Date cannot be in the past.';
-      else if (form.date > toISO(addDays(now, MAX_DAYS))) result.date = `Bookings open up to ${MAX_DAYS} days ahead.`;
+      else if (form.date > toISO(addDays(fromISO(todayISO), maxAdvanceDays))) result.date = `Bookings open up to ${maxAdvanceDays} days ahead.`;
       if (!form.start) result.start = 'Select a start time.';
       if (!form.end) result.end = 'Select an end time.';
-      const start = form.start ? hourOf(form.start) : NaN;
-      const end = form.end ? hourOf(form.end) : NaN;
+      const start = form.start ? minutesOf(form.start) : NaN;
+      const end = form.end ? minutesOf(form.end) : NaN;
       if (form.start && form.end && end <= start) result.end = 'End time must be after start time.';
-      else if (form.start && form.end && end - start > MAX_HOURS) result.end = `Maximum ${MAX_HOURS} hours per booking.`;
+      else if (form.start && form.end && end - start > maxDurationMinutes) result.end = `Maximum ${durationLabel(maxDurationMinutes)} per booking.`;
       if (form.date && form.start && form.end && !result.date && !result.start && !result.end) {
         const data = availabilityByDate[form.date];
-        if (data && !rangeIsAvailable(data, form.start, form.end)) result.range = data.reason || 'This time is no longer available.';
+        if (!data) result.range = availabilityError || 'Checking live availability…';
+        else if (!rangeIsAvailable(data, form.start, form.end)) result.range = data.reason || 'This time is no longer available.';
       }
       if (form.purpose.trim().length < 5) result.purpose = 'Describe the purpose (min 5 characters).';
       else if (form.purpose.trim().length > 120) result.purpose = 'Keep it under 120 characters.';
@@ -95,8 +116,24 @@ export default function RoomDetails() {
       else if (participants > room.capacity) result.participants = `Maximum capacity is ${room.capacity}.`;
       return result;
     },
-    [form, room, todayISO, now, availabilityByDate]
+    [form, room, todayISO, now, availabilityByDate, availabilityError, maxAdvanceDays, maxDurationMinutes]
   );
+
+  if (roomsLoading) {
+    return <PageTransition><Card role="status" variant="glass" className="mx-auto max-w-lg py-12 text-center">Loading room details…</Card></PageTransition>;
+  }
+
+  if (roomsError) {
+    return (
+      <PageTransition>
+        <Card role="alert" variant="glass" className="mx-auto flex max-w-lg flex-col items-center gap-4 py-12 text-center">
+          <h1 className="text-3xl">Room catalogue unavailable</h1>
+          <p>{roomsError}</p>
+          <Button variant="secondary" onClick={refreshRooms}>Retry</Button>
+        </Card>
+      </PageTransition>
+    );
+  }
 
   if (!room) {
     return (
@@ -120,7 +157,9 @@ export default function RoomDetails() {
   const pick = (date, hour) => {
     setFormError('');
     setForm((f) => {
-      const extend = f.date === date && f.start && f.end && hourOf(f.end) === hour && hour + 1 - hourOf(f.start) <= MAX_HOURS;
+      const extend = f.date === date && f.start && f.end
+        && minutesOf(f.end) === hour * 60
+        && (hour + 1) * 60 - minutesOf(f.start) <= maxDurationMinutes;
       return extend ? { ...f, end: hourLabel(hour + 1) } : { ...f, date, start: hourLabel(hour), end: hourLabel(hour + 1) };
     });
     setTouched((t) => ({ ...t, date: true, start: true, end: true }));
@@ -153,7 +192,9 @@ export default function RoomDetails() {
     ['Floor', floorLabel(room.floor), Layers],
     ['Maximum capacity', `${room.capacity} people`, Users],
     ['Floor area', room.area ? `${room.area} m²` : 'Not specified', Layers],
-    ['Operating hours', '08:00 - 20:00', Timer],
+    ['Operating hours', availabilityByDate[slotDate]?.operatingHours
+      ? `${availabilityByDate[slotDate].operatingHours.open} - ${availabilityByDate[slotDate].operatingHours.close}`
+      : 'Server configured', Timer],
     ['Booking', 'Server policy', ClipboardList],
   ];
 
@@ -170,6 +211,8 @@ export default function RoomDetails() {
             <div className="absolute left-4 top-4 flex gap-2">
               {room.status !== 'available' ? (
                 <Badge tone="warning" className="backdrop-blur">{room.status === 'maintenance' ? 'Under maintenance' : 'Unavailable'}</Badge>
+              ) : !availabilityByDate[todayISO] ? (
+                <Badge tone="warning" className="backdrop-blur">Checking availability</Badge>
               ) : (
                 <Badge tone={todayFree ? 'success' : 'danger'} className="backdrop-blur">
                   {todayFree ? `${todayFree} slots free today` : 'Fully booked today'}
@@ -216,17 +259,23 @@ export default function RoomDetails() {
           </Panel>
 
           <Panel title="WEEKLY AVAILABILITY" icon={CalendarRange}>
-            <WeeklyCalendar room={room} availabilityByDate={availabilityByDate} myBookings={myBookings} now={now}
+            <WeeklyCalendar room={room} availabilityByDate={availabilityByDate} myBookings={myBookings} now={now} todayISO={todayISO}
               weekOffset={weekOffset} setWeekOffset={setWeekOffset} selection={form} onPick={pick} />
           </Panel>
 
           <Panel title={`AVAILABLE TIME SLOTS // ${fmtDate(slotDate).toUpperCase()}`} icon={Timer}>
-            {availabilityLoading ? (
+            {availabilityLoading && !availabilityByDate[slotDate] ? (
               <p role="status" className="text-sm text-mute">Loading live availability…</p>
+            ) : availabilityError && !availabilityByDate[slotDate] ? (
+              <div role="alert" className="space-y-3 text-sm">
+                <p>Availability could not be loaded: {availabilityError}</p>
+                <Button variant="secondary" size="sm" onClick={retryAvailability}>Retry</Button>
+              </div>
             ) : freeSlots.length ? (
               <ul className="flex flex-wrap gap-2">
                 {freeSlots.map((s) => {
-                  const selected = form.date === slotDate && form.start && hourOf(form.start) <= s.hour && s.hour < hourOf(form.end || form.start);
+                  const selected = form.date === slotDate && form.start && form.end
+                    && minutesOf(form.start) < (s.hour + 1) * 60 && minutesOf(form.end) > s.hour * 60;
                   return (
                     <li key={s.hour}>
                       <button type="button" onClick={() => pick(slotDate, s.hour)}
@@ -248,7 +297,8 @@ export default function RoomDetails() {
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <Card variant="glass" glow hud>
             <BookingForm room={room} form={form} setField={setField} errors={errors} touched={touched}
-              formError={formError} locked={settings.lockdown} submitting={submitting} user={user} now={now} onSubmit={submit}
+              formError={formError} submitting={submitting} user={user} todayISO={todayISO} bookingPolicy={bookingPolicy}
+              operatingHours={availabilityByDate[form.date]?.operatingHours} maxDays={maxAdvanceDays} onSubmit={submit}
               loginTo={{ from: location.pathname }} />
           </Card>
         </aside>

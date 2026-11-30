@@ -233,6 +233,8 @@ export const getAvailability = async (id, { date: dateString, startTime, endTime
 
   const date = parseDateOnly(dateString);
   const today = getLocalToday();
+  const campusMinutes = getLocalMinutesNow();
+  const campusTime = `${String(Math.floor(campusMinutes / 60)).padStart(2, '0')}:${String(campusMinutes % 60).padStart(2, '0')}`;
   const isPast = date < today;
   const isToday = date.getTime() === today.getTime();
 
@@ -277,7 +279,15 @@ export const getAvailability = async (id, { date: dateString, startTime, endTime
   const result = {
     room: { id: String(room._id), roomId: room.roomId, name: room.name, status: room.status },
     date: formatDateOnly(date),
+    campusToday: formatDateOnly(today),
+    campusTime,
+    campusTimezone: env.timezone,
     operatingHours: { open: env.booking.openTime, close: env.booking.closeTime },
+    bookingPolicy: {
+      slotMinutes: env.booking.slotMinutes,
+      maxDurationMinutes: env.booking.maxDurationMinutes,
+      maxAdvanceDays: env.booking.maxAdvanceDays,
+    },
     isBookable,
     reason,
     availableSlots,
