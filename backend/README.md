@@ -2,6 +2,8 @@
 
 REST API for the Presidency University room-booking platform. Node.js · Express · MongoDB (Mongoose) · JWT · bcrypt · Nodemailer.
 
+Requires Node.js 20 or newer.
+
 | Document | What it is |
 |---|---|
 | **`API_DOCUMENTATION.md`** | Every endpoint: auth, request, response, errors |

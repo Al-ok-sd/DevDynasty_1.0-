@@ -298,7 +298,9 @@ Room catalogue and availability reads are public so visitors can browse before s
 ```json
 { "success": true, "data": {
   "room": { "id": "…", "roomId": "CL-101", "name": "Computer Lab 1", "status": "available" },
-  "date": "2026-12-01", "operatingHours": { "open": "08:00", "close": "20:00" },
+  "date": "2026-12-01", "campusToday": "2026-12-01", "campusTime": "09:15", "campusTimezone": "Asia/Dhaka",
+  "operatingHours": { "open": "08:00", "close": "20:00" },
+  "bookingPolicy": { "slotMinutes": 30, "maxDurationMinutes": 240, "maxAdvanceDays": 30 },
   "isBookable": true, "reason": null,
   "availableSlots": [ { "startTime": "08:00", "endTime": "10:00" }, { "startTime": "12:00", "endTime": "20:00" } ],
   "occupiedSlots": [ { "startTime": "10:00", "endTime": "12:00", "status": "approved" } ],

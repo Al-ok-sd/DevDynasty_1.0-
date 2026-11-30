@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { CalendarX2, RotateCcw } from 'lucide-react';
+import { CalendarX2 } from 'lucide-react';
 import BookingCard from '../../components/bookings/BookingCard.jsx';
 import { Badge, Button, Card, Modal, SectionHeading } from '../../components/ui/index.js';
 import { useBookings } from '../../context/BookingContext.jsx';
@@ -10,11 +10,12 @@ import { useRooms } from '../../context/RoomContext.jsx';
 import { fmtDate } from '../../utils/time.js';
 
 export default function MyBookings() {
-  const { myBookings, now, cancelBooking, resetDemoData } = useBookings();
+  const { myBookings, now, cancelBooking, loading, error, refreshBookings } = useBookings();
   const { addToast } = useApp();
   const { getRoom } = useRooms();
   const [tab, setTab] = useState('upcoming');
   const [target, setTarget] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const cat = CATEGORIES.find((c) => c.key === tab);
   const ascending = ['upcoming', 'pending', 'approved'].includes(tab);
@@ -22,12 +23,15 @@ export default function MyBookings() {
     .filter((b) => cat.test(b.eff))
     .sort((a, b) => (ascending ? startOf(a) - startOf(b) : startOf(b) - startOf(a)));
 
-  const confirmCancel = () => {
-    const res = cancelBooking(target.id);
+  const confirmCancel = async () => {
+    if (!target || cancelling) return;
+    setCancelling(true);
+    const res = await cancelBooking(target.id);
+    setCancelling(false);
     addToast(res.ok
       ? { title: 'Booking cancelled', message: `${target.id} has been released.`, tone: 'success' }
       : { title: 'Could not cancel', message: res.error, tone: 'danger' });
-    setTarget(null);
+    if (res.ok) setTarget(null);
   };
   const targetRoom = target && getRoom(target.roomId);
 
@@ -55,7 +59,14 @@ export default function MyBookings() {
         })}
       </div>
 
-      {list.length ? (
+      {loading ? (
+        <Card role="status" variant="glass" className="py-12 text-center">Loading your bookings…</Card>
+      ) : error ? (
+        <Card role="alert" variant="glass" className="flex flex-col items-center gap-4 py-12 text-center">
+          <p className="text-sm text-ink">Your bookings could not be loaded: {error}</p>
+          <Button variant="secondary" onClick={refreshBookings}>Retry</Button>
+        </Card>
+      ) : list.length ? (
         <ul className="space-y-4">
           <AnimatePresence initial={false}>
             {list.map((b, i) => (
@@ -71,12 +82,6 @@ export default function MyBookings() {
         </Card>
       )}
 
-      <div className="flex justify-end pt-4">
-        <Button variant="ghost" size="sm" icon={RotateCcw} onClick={() => { resetDemoData(); addToast({ title: 'Demo data reset', tone: 'info' }); }}>
-          Reset demo data
-        </Button>
-      </div>
-
       <Modal open={!!target} onClose={() => setTarget(null)} label="Cancel reservation">
         {target && (
           <div>
@@ -91,8 +96,8 @@ export default function MyBookings() {
               </div>
             </dl>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse">
-              <Button className="flex-1" onClick={confirmCancel}>CANCEL BOOKING</Button>
-              <Button className="flex-1" variant="secondary" onClick={() => setTarget(null)}>KEEP BOOKING</Button>
+              <Button className="flex-1" disabled={cancelling} onClick={confirmCancel}>{cancelling ? 'CANCELLING…' : 'CANCEL BOOKING'}</Button>
+              <Button className="flex-1" variant="secondary" disabled={cancelling} onClick={() => setTarget(null)}>KEEP BOOKING</Button>
             </div>
           </div>
         )}

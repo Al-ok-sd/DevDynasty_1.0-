@@ -2,51 +2,30 @@ import { useState } from 'react';
 import { Database, Settings2, ShieldAlert } from 'lucide-react';
 import PageHead from '../../components/admin/PageHead.jsx';
 import Panel from '../../components/dashboard/Panel.jsx';
-import { Button, ConfirmModal, Switch } from '../../components/ui/index.js';
+import { Button, ConfirmModal } from '../../components/ui/index.js';
 import { RoleBadge } from '../../components/admin/badges.jsx';
 import { useApp } from '../../context/AppContext.jsx';
-import { useAudit } from '../../context/AuditContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useAcademic } from '../../context/AcademicContext.jsx';
-import { useSettings } from '../../context/SettingsContext.jsx';
 
 export default function Settings() {
   const { user } = useAuth();
-  const { settings, update, resetSettings } = useSettings();
-  const { log, resetLogs } = useAudit();
   const { resetAcademic } = useAcademic();
   const { addToast } = useApp();
   const [confirming, setConfirming] = useState(false);
 
-  const change = (key, value, label, severity = 'info') => {
-    update({ [key]: value });
-    log({ type: 'system', severity, actor: user.email, message: `${label} ${value ? 'enabled' : 'disabled'}` });
-    addToast({ title: 'Setting saved', message: `${label} ${value ? 'enabled' : 'disabled'}.`, tone: value && key === 'lockdown' ? 'warning' : 'success' });
-  };
-
   const resetAll = () => {
     resetAcademic();
-    resetSettings();
-    resetLogs();
     setConfirming(false);
-    addToast({ title: 'Local preview data reset', message: "Only this browser's preview settings, academic schedules, and local activity log were reset. Server data was unchanged.", tone: 'info' });
+    addToast({ title: 'Local academic preview reset', message: 'Only this browser’s academic preview data was restored. Server bookings and policy were unchanged.', tone: 'info' });
   };
 
   return (
     <div className="max-w-3xl space-y-6">
-      <PageHead title="SETTINGS" subtitle="Browser-local preview controls only; these settings do not change server booking policy." />
+      <PageHead title="SETTINGS" subtitle="Booking rules are enforced by the API and are not editable from this console." />
 
-      <Panel title="LOCAL PREVIEW SETTINGS" icon={Settings2}>
-        <div className="divide-y divide-white/5">
-          <Switch label="Lockdown preview" description="Preview-only flag; it does not prevent reservations through the server API." checked={settings.lockdown}
-            onChange={(v) => change('lockdown', v, 'Lockdown mode', v ? 'critical' : 'warning')} />
-          <Switch label="Require approval preview" description="Preview-only flag; actual approval rules are enforced by the server." checked={settings.requireApprovalAll}
-            onChange={(v) => change('requireApprovalAll', v, 'Approval for all bookings')} />
-          <Switch label="Auto-approve teacher preview" description="Preview-only flag; actual approval rules are configured on the server." checked={settings.autoApproveTeachers}
-            onChange={(v) => change('autoApproveTeachers', v, 'Auto-approval for teachers')} />
-          <Switch label="Email notifications (mock)" description="Pretend to email admins about new requests. No emails are sent in this demo." checked={settings.emailNotifications}
-            onChange={(v) => change('emailNotifications', v, 'Email notifications')} />
-        </div>
+      <Panel title="SERVER-MANAGED POLICY" icon={Settings2}>
+        <p className="text-sm">Booking availability, approval rules, operating hours, and account security are controlled by the backend deployment. Changes made in this panel would not be authoritative, so policy editing is intentionally unavailable here.</p>
       </Panel>
 
       <Panel title="ADMIN ACCOUNT" icon={ShieldAlert}>
@@ -57,13 +36,13 @@ export default function Settings() {
         </dl>
       </Panel>
 
-      <Panel title="LOCAL PREVIEW DATA" icon={Database}>
-        <p className="text-sm">Reset affects only browser-local academic schedules, preview settings, and local activity entries. Server accounts, rooms, bookings, and security records are not changed.</p>
-        <Button variant="secondary" className="mt-4" onClick={() => setConfirming(true)}>RESET LOCAL PREVIEW DATA</Button>
+      <Panel title="LOCAL ACADEMIC PREVIEW" icon={Database}>
+        <p className="text-sm">Academic schedules are stored in this browser only and do not reserve rooms through the API. Reset restores the sample schedule on this device; server accounts, rooms, bookings, and security records are unchanged.</p>
+        <Button variant="secondary" className="mt-4" onClick={() => setConfirming(true)}>RESTORE LOCAL SAMPLE SCHEDULE</Button>
       </Panel>
 
       <ConfirmModal open={confirming} onClose={() => setConfirming(false)} onConfirm={resetAll}
-        title="RESET LOCAL PREVIEW DATA?" confirmLabel="RESET" message="Only this browser's academic schedules, preview settings, and local activity log will be reset. Server data is untouched." />
+        title="RESTORE SAMPLE SCHEDULE?" confirmLabel="RESTORE" message="Only this browser's academic schedule preview will be replaced with sample data. Server data is untouched." />
     </div>
   );
 }

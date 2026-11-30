@@ -2,21 +2,22 @@
 
 ## 1. Verification status (read this first)
 
-The development sandbox had **no network access and no MongoDB server**, so the integration tests could be **written but not executed** there. Here is exactly what was and was not run:
+The integration suite still requires a dedicated disposable MongoDB test database, which is not configured in this environment. Current checks are:
 
 | Check | Status |
 |---|---|
 | Syntax check of every `.js` / `.mjs` file (`src`, `tests`, `scripts`) | **Executed — passed** |
-| Unit tests (`npm run test:unit`): 17 tests — time slots, booking rules, room-QR identity and check-in window logic | **Executed — passed (17/17)** |
-| Route audit (`npm run audit:routes`): 41 routes, every handler/validator/middleware imported **and** exported, no `/:id` shadowing, every route documented, nothing documented that doesn't exist | **Executed — passed** (also proven to fail on a deliberately broken copy) |
+| Unit tests (`npm run test:unit`): time slots, booking rules, room-QR identity and check-in window logic | **Executed — passed (17/17)** |
+| Route audit (`npm run audit:routes`): 43 routes, every handler/validator/middleware imported **and** exported, no `/:id` shadowing, every route documented, nothing documented that doesn't exist | **Executed — passed** |
 | Campus time-zone logic (`TIMEZONE`): Asia/Dhaka = +06:00, other fixed zones, daylight-saving zones refused, invalid names reported — tested in isolation | **Executed — passed** |
 | Load check: all 68 modules imported with stubbed dependencies (catches load-time errors such as use-before-define) | **Executed — passed** (stubs cannot validate real library behaviour) |
 | Manual code review of auth, booking, QR, admin and error handling | **Done** — findings in section 3 |
-| **Integration tests** (`npm run test:integration`: 152 tests in 7 files) against a real MongoDB | **Written, NOT executed** |
-| `npm audit` (known-vulnerable dependencies) | **Not run** (no network) |
+| **Integration tests** (`npm run test:integration`: 152 tests in 7 files) against a real MongoDB | **Written, NOT executed** — `MONGODB_URI_TEST` is not configured |
+| Backend `npm audit` (including development dependencies) | **Executed — passed, 0 vulnerabilities** |
+| Frontend `npm audit` | **Executed — passed, 0 vulnerabilities** |
 | Real SMTP delivery, real MongoDB Atlas connection, a real browser CORS/cookie round-trip | **Not run** |
 
-**What this means for you:** the code is complete and statically verified, but you should run `npm run test:integration` once before relying on it. A first run can surface small mistakes in the tests themselves or in code paths that only a live database exercises; the tests are written so a failure message points straight at the cause.
+**What this means for you:** unit and route checks pass, and dependency audits are clean. The database-dependent integration suite must be run against a dedicated test database before production use; the production MongoDB connection was intentionally left for the database developer.
 
 ### How to run everything
 ```bash
@@ -97,7 +98,6 @@ The suite refuses to run unless the database name contains `test`. For MongoDB *
 | Check-in records show a software verdict only. | **This prototype does not control physical doors.** Real access control needs hardware, fail-safe design and a separate security review. |
 | Security logs are ordinary documents (no tamper-proofing, no retention policy). | Decide a retention period; ship logs to an append-only store for production. |
 | Password reset link carries the token in the query string. | The frontend must strip it from the URL (see the frontend guide). |
-| Dependencies were not audited. | Run `npm audit` and keep packages updated. |
 | Only HTTP is served by the app. | Terminate HTTPS at a reverse proxy, set `TRUST_PROXY=1`, `NODE_ENV=production`, secure cookies. |
 
 ## 5. Production checklist

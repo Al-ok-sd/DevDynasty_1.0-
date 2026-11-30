@@ -1,6 +1,6 @@
 import { startsIn } from './format.js';
-import { rangeCheck, conflictMessage } from './availability.js';
-import { CHECKIN_GRACE_MIN, DAY_MS, MAX_DAYS, MAX_HOURS, addDays, fmtDate, fromISO, hourLabel, hourOf, stamp, toISO } from './time.js';
+import { rangeCheckMinutes, conflictMessage } from './availability.js';
+import { CHECKIN_GRACE_MIN, DAY_MS, MAX_DAYS, MAX_HOURS, addDays, durationLabel, fmtDate, fromISO, minutesOf, stamp, toISO } from './time.js';
 
 export const startOf = (b) => stamp(b.date, b.start);
 export const endOf = (b) => stamp(b.date, b.end);
@@ -57,14 +57,14 @@ export function validateBookingForm(f, room, { bookings, userId, now }) {
 
   if (f.start === '') e.start = 'Select a start time.';
   if (f.end === '') e.end = 'Select an end time.';
-  const s = f.start === '' ? NaN : hourOf(f.start);
-  const en = f.end === '' ? NaN : hourOf(f.end);
+  const s = f.start === '' ? NaN : minutesOf(f.start);
+  const en = f.end === '' ? NaN : minutesOf(f.end);
   if (!e.start && !e.end) {
     if (en <= s) e.end = 'End time must be after start time.';
-    else if (en - s > MAX_HOURS) e.end = `Maximum ${MAX_HOURS} hours per booking.`;
+    else if (en - s > MAX_HOURS * 60) e.end = `Maximum ${durationLabel(MAX_HOURS * 60)} per booking.`;
   }
   if (!e.date && !e.start && !e.end) {
-    const r = rangeCheck(room, f.date, s, en, bookings, userId, now);
+    const r = rangeCheckMinutes(room, f.date, s, en, bookings, userId, now);
     if (!r.free) e.range = conflictMessage(r);
   }
 
@@ -130,7 +130,7 @@ export function weeklySeries(list, now) {
     const k = 7 - Math.floor(daysAgo / 7);
     if (k < 0) return;
     weeks[k].bookings += 1;
-    weeks[k].hours += hourOf(b.end) - hourOf(b.start);
+    weeks[k].hours += (minutesOf(b.end) - minutesOf(b.start)) / 60;
   });
   return weeks;
 }

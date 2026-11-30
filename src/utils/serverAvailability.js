@@ -27,7 +27,14 @@ export function serverDaySlots(room, date, data, userBookings, now) {
       overlaps(start, end, minutes(booking.start), minutes(booking.end))
     );
 
-    if (new Date(`${date}T${startTime}:00`) <= now) return { hour, state: 'past' };
+    if (data?.campusToday) {
+      if (date < data.campusToday) return { hour, state: 'past' };
+      if (date === data.campusToday && data.campusTime && minutes(startTime) < minutes(data.campusTime)) {
+        return { hour, state: 'past' };
+      }
+    } else if (new Date(`${date}T${startTime}:00`) <= now) {
+      return { hour, state: 'past' };
+    }
     if (!room || room.status !== 'available' || !data?.isBookable) return { hour, state: 'closed' };
     if (rangeIsAvailable(data, startTime, endTime)) return { hour, state: 'free' };
     if (ownBooking) return { hour, state: 'mine', booking: ownBooking };

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { HOURS, addDays, fromISO, hourLabel, hourOf, toISO } from '../../utils/time.js';
+import { HOURS, addDays, fromISO, hourLabel, minutesOf, toISO } from '../../utils/time.js';
 import { serverDaySlots } from '../../utils/serverAvailability.js';
 
 const CELL = {
@@ -14,13 +14,12 @@ const CELL = {
 const LABEL = { free: 'available', busy: 'booked', mine: 'your booking', past: 'unavailable', closed: 'room closed' };
 export const MAX_WEEKS = 8;
 
-export default function WeeklyCalendar({ room, availabilityByDate, myBookings, now, weekOffset, setWeekOffset, selection, onPick }) {
-  const base = addDays(fromISO(toISO(now)), weekOffset * 7);
+export default function WeeklyCalendar({ room, availabilityByDate, myBookings, now, todayISO = toISO(now), weekOffset, setWeekOffset, selection, onPick }) {
+  const base = addDays(fromISO(todayISO), weekOffset * 7);
   const days = Array.from({ length: 7 }, (_, i) => toISO(addDays(base, i)));
   const byDay = days.map((date) => serverDaySlots(room, date, availabilityByDate[date], myBookings, now));
-  const todayISO = toISO(now);
-  const sStart = selection.start ? hourOf(selection.start) : null;
-  const sEnd = selection.end ? hourOf(selection.end) : null;
+  const sStart = selection.start ? minutesOf(selection.start) : null;
+  const sEnd = selection.end ? minutesOf(selection.end) : null;
   const range = `${fromISO(days[0]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} - ${fromISO(days[6]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
 
   return (
@@ -55,7 +54,8 @@ export default function WeeklyCalendar({ room, availabilityByDate, myBookings, n
               <div className="flex items-center text-xs text-mute">{hourLabel(h)}</div>
               {days.map((d, i) => {
                 const slot = byDay[i][h - HOURS[0]];
-                const selected = selection.date === d && sStart !== null && sEnd !== null && h >= sStart && h < sEnd;
+                const selected = selection.date === d && sStart !== null && sEnd !== null
+                  && h * 60 < sEnd && (h + 1) * 60 > sStart;
                 return (
                   <button
                     key={d}

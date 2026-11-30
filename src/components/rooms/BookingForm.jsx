@@ -2,16 +2,25 @@ import { BadgeCheck, CalendarDays, CheckCircle2, Clock, FileText, Hourglass, Log
 import { Badge, Button, Input, Select } from '../ui/index.js';
 import Spinner from '../auth/Spinner.jsx';
 import FormAlert from '../auth/FormAlert.jsx';
-import { HOURS, MAX_DAYS, addDays, hourLabel, toISO } from '../../utils/time.js';
+import { CLOSE_HOUR, OPEN_HOUR, MAX_DAYS, addDays, fromISO, minuteLabel, minutesOf, toISO } from '../../utils/time.js';
 
-const START = [{ value: '', label: 'Select' }, ...HOURS.map((h) => ({ value: hourLabel(h), label: hourLabel(h) }))];
-const END = [{ value: '', label: 'Select' }, ...HOURS.map((h) => ({ value: hourLabel(h + 1), label: hourLabel(h + 1) }))];
-
-export default function BookingForm({ room, form, setField, errors, touched, formError, locked, submitting, user, now, onSubmit, loginTo }) {
+export default function BookingForm({ room, form, setField, errors, touched, formError, submitting, user, todayISO, bookingPolicy, operatingHours, maxDays = MAX_DAYS, onSubmit, loginTo }) {
   const show = (k) => (touched[k] ? errors[k] : undefined);
   const complete = !errors.date && !errors.start && !errors.end;
   const offline = room.status !== 'available';
   const isAdmin = user?.role === 'admin';
+  const step = bookingPolicy?.slotMinutes ?? 30;
+  const open = minutesOf(operatingHours?.open ?? `${String(OPEN_HOUR).padStart(2, '0')}:00`);
+  const close = minutesOf(operatingHours?.close ?? `${String(CLOSE_HOUR).padStart(2, '0')}:00`);
+  const options = (start, end) => {
+    const values = [];
+    for (let minute = start; minute <= end; minute += step) {
+      values.push({ value: minuteLabel(minute), label: minuteLabel(minute) });
+    }
+    return [{ value: '', label: 'Select' }, ...values];
+  };
+  const startOptions = options(open, close - step);
+  const endOptions = options(open + step, close);
 
   let banner;
   if (offline) {
@@ -22,12 +31,6 @@ export default function BookingForm({ room, form, setField, errors, touched, for
           {room.status === 'maintenance' ? 'This room is under maintenance and cannot be booked.' : 'This room is currently unavailable for booking.'}
           {room.maintenanceNote && room.status === 'maintenance' ? ` ${room.maintenanceNote}` : ''}
         </span>
-      </div>
-    );
-  } else if (locked) {
-    banner = (
-      <div role="status" className="flex items-start gap-2 rounded-md border border-crimson/50 bg-crimson/10 p-3 text-sm text-ink">
-        <ShieldAlert size={17} className="mt-0.5 shrink-0 text-crimson" /> LOCKDOWN ACTIVE: new reservations are paused by an administrator.
       </div>
     );
   } else if (!form.start || !form.end) {
@@ -57,12 +60,12 @@ export default function BookingForm({ room, form, setField, errors, touched, for
         )}
       </div>
 
-      <Input label="Booking date" icon={CalendarDays} type="date" min={toISO(now)} max={toISO(addDays(now, MAX_DAYS))}
+      <Input label="Booking date" icon={CalendarDays} type="date" min={todayISO} max={toISO(addDays(fromISO(todayISO), maxDays))}
         value={form.date} onChange={(e) => setField('date', e.target.value)} error={show('date')} />
 
       <div className="grid grid-cols-2 gap-4">
-        <Select label="Start time" icon={Clock} options={START} value={form.start} onChange={(e) => setField('start', e.target.value)} error={show('start')} />
-        <Select label="End time" icon={Clock} options={END} value={form.end} onChange={(e) => setField('end', e.target.value)} error={show('end')} />
+        <Select label="Start time" icon={Clock} options={startOptions} value={form.start} onChange={(e) => setField('start', e.target.value)} error={show('start')} />
+        <Select label="End time" icon={Clock} options={endOptions} value={form.end} onChange={(e) => setField('end', e.target.value)} error={show('end')} />
       </div>
 
       {banner}
@@ -81,13 +84,13 @@ export default function BookingForm({ room, form, setField, errors, touched, for
           <p className="text-center text-xs">Administrator accounts manage rooms and cannot create reservations.</p>
         </div>
       ) : user ? (
-        <Button type="submit" size="lg" className="w-full" disabled={submitting || offline || locked} icon={submitting ? Spinner : undefined}>
+        <Button type="submit" size="lg" className="w-full" disabled={submitting || offline} icon={submitting ? Spinner : undefined}>
           {submitting ? 'PROCESSING...' : 'CONFIRM RESERVATION'}
         </Button>
       ) : (
         <div className="space-y-3">
           <Button to="/login" state={loginTo} size="lg" icon={LogIn} className="w-full">LOGIN TO RESERVE</Button>
-          <p className="text-center text-xs">You need an account to book. Demo logins are on the login page.</p>
+          <p className="text-center text-xs">Sign in with your verified account to request a room.</p>
         </div>
       )}
     </form>

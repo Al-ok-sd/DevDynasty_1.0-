@@ -23,17 +23,19 @@ export default function StatCard({ label, value, note, fill, icon: Icon, tone, i
           <Icon size={20} className={`shrink-0 ${t.icon}`} />
         </div>
         <p className="mt-4 font-display text-4xl font-bold text-ink sm:text-5xl">
-          <CountUp to={value} suffix={suffix} />
+          {typeof value === 'number' ? <CountUp to={value} suffix={suffix} /> : value}
         </p>
         <p className="mt-1 text-sm">{note}</p>
-        <div className="mt-5 h-1 overflow-hidden rounded bg-line">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: `${fill}%` }}
-            transition={{ duration: 1.3, ease: 'easeOut', delay: 0.2 + index * 0.07 }}
-            className={`h-full ${t.bar}`}
-          />
-        </div>
+        {Number.isFinite(fill) && (
+          <div className="mt-5 h-1 overflow-hidden rounded bg-line">
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${Math.min(100, Math.max(0, fill))}%` }}
+              transition={{ duration: 1.3, ease: 'easeOut', delay: 0.2 + index * 0.07 }}
+              className={`h-full ${t.bar}`}
+            />
+          </div>
+        )}
       </Card>
     </motion.div>
   );

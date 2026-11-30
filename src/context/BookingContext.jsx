@@ -10,6 +10,7 @@ export function BookingProvider({ children }) {
   const { addToast } = useApp();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -20,6 +21,8 @@ export function BookingProvider({ children }) {
   const refreshBookings = useCallback(async () => {
     if (!user) {
       setBookings([]);
+      setError('');
+      setLoading(false);
       return { ok: true, bookings: [] };
     }
 
@@ -29,8 +32,10 @@ export function BookingProvider({ children }) {
         ? await bookingApi.listAllBookings()
         : await bookingApi.listMyBookings();
       setBookings(result.bookings);
+      setError('');
       return { ok: true, bookings: result.bookings };
     } catch (error) {
+      setError(error.message);
       addToast({ title: 'Could not load bookings', message: error.message, tone: 'danger', duration: 8000 });
       return { ok: false, error: error.message };
     } finally {
@@ -113,6 +118,7 @@ export function BookingProvider({ children }) {
     bookings,
     availability: { bookings, academic: null },
     loading,
+    error,
     now,
     myBookings,
     refreshBookings,
@@ -124,7 +130,7 @@ export function BookingProvider({ children }) {
     identifyRoom,
     getEligibleBooking,
   }), [
-    bookings, loading, now, myBookings, refreshBookings, createBooking, cancelBooking,
+    bookings, loading, error, now, myBookings, refreshBookings, createBooking, cancelBooking,
     decideBooking, adminCancelBooking, checkIn, identifyRoom, getEligibleBooking,
   ]);
 

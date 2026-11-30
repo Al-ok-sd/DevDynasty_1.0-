@@ -1,7 +1,7 @@
 // Booking-UI view of room availability. Thin layer over the central service in roomAvailability.js, so the Room Explorer,
 // room details, calendars, dashboards, analytics and booking validation all share one calculation.
 // `ctx` is the availability context from useBookings(): { bookings, academic }. A bare bookings array also works.
-import { HOURS, hourLabel, stampH } from './time.js';
+import { HOURS, hourLabel, minuteLabel, stamp, stampH } from './time.js';
 import { checkRoomAvailability, reservationsFor, SUGGESTION } from './roomAvailability.js';
 
 export { backgroundBlocks } from './roomAvailability.js';
@@ -29,21 +29,25 @@ export function daySlots(room, date, ctx, userId, now) {
 export const freeHours = (room, date, ctx, userId, now) =>
   daySlots(room, date, ctx, userId, now).filter((s) => s.state === 'free').map((s) => s.hour);
 
-// Whole-hour range check used by booking forms. reason: 'maintenance' | 'offline' | 'closed' | 'past' | 'class' | 'busy'
-export function rangeCheck(room, date, s, e, ctx, userId, now) {
+// Minute-precision range check used by booking forms. reason: 'maintenance' | 'offline' | 'closed' | 'past' | 'class' | 'busy'
+export function rangeCheckMinutes(room, date, s, e, ctx, userId, now) {
   if (room.status === 'maintenance') return { free: false, reason: 'maintenance' };
   if (room.status === 'unavailable') return { free: false, reason: 'offline' };
-  for (let h = s; h < e; h++) {
-    if (!HOURS.includes(h)) return { free: false, conflictHour: h, reason: 'closed' };
-    if (stampH(date, h) <= now) return { free: false, conflictHour: h, reason: 'past' };
-  }
-  const res = checkRoomAvailability({ room, date, startMin: s * 60, endMin: e * 60 }, ctx, { userId, includeDemoTimetable: true, checkRoomStatus: false });
+  const open = HOURS[0] * 60;
+  const close = (HOURS[HOURS.length - 1] + 1) * 60;
+  if (s < open || e > close) return { free: false, conflictHour: Math.floor(s / 60), reason: 'closed' };
+  if (stamp(date, minuteLabel(s)) <= now) return { free: false, conflictHour: Math.floor(s / 60), reason: 'past' };
+  const res = checkRoomAvailability({ room, date, startMin: s, endMin: e }, ctx, { userId, includeDemoTimetable: true, checkRoomStatus: false });
   if (res.available) return { free: true };
   const c = res.conflict;
   return {
     free: false, reason: res.reason === 'class' ? 'class' : 'busy', conflict: c, message: res.message, suggestion: res.suggestion,
-    conflictHour: Math.max(s, Math.floor(c.startMin / 60)), label: c.label,
+    conflictHour: Math.max(Math.floor(s / 60), Math.floor(c.startMin / 60)), label: c.label,
   };
+}
+
+export function rangeCheck(room, date, startHour, endHour, ctx, userId, now) {
+  return rangeCheckMinutes(room, date, startHour * 60, endHour * 60, ctx, userId, now);
 }
 
 export const conflictMessage = (r) =>

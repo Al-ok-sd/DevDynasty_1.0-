@@ -6,7 +6,7 @@ The React/Vite client uses the Express/MongoDB API in [`backend/`](./backend/REA
 
 ## Requirements
 
-- Node.js 18 or newer
+- Node.js 20.19 or newer
 - MongoDB (local or Atlas)
 
 ## Start the backend
@@ -36,7 +36,7 @@ npm install
 npm run dev
 ```
 
-The client defaults to `http://localhost:5000/api`. To override it, set `VITE_API_URL` in the root `.env` file, for example:
+In development, the client defaults to `http://localhost:5000/api`. Production builds default to the same-origin `/api` path (configure the web server to proxy it to the backend). To use a separately hosted API, set `VITE_API_URL` in the root `.env` file, for example:
 
 ```env
 VITE_API_URL=http://localhost:5000/api
@@ -55,7 +55,7 @@ QR check-in records attendance in the database; it does not operate a physical d
 
 ## Scope notes
 
-Academic scheduling and general admin settings remain frontend-local and are **not** persisted by this API. Do not treat those views as authoritative shared data.
+Academic scheduling remains browser-local and is **not** persisted by this API or enforced by the booking service. The UI labels it as a preview. Booking policy is server-managed and cannot be changed in the frontend.
 
 ## Validation
 

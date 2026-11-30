@@ -8,13 +8,16 @@ export function RoomProvider({ children }) {
   const { addToast } = useApp();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const refreshRooms = useCallback(async () => {
     try {
       const result = await roomApi.listRooms();
       setRooms(result.rooms);
+      setError('');
       return { ok: true, rooms: result.rooms };
     } catch (error) {
+      setError(error.message);
       addToast({ title: 'Could not load rooms', message: error.message, tone: 'danger', duration: 8000 });
       return { ok: false, error: error.message };
     } finally {
@@ -70,6 +73,7 @@ export function RoomProvider({ children }) {
   const value = useMemo(() => ({
     rooms,
     loading,
+    error,
     getRooms: () => rooms,
     getRoom,
     roomName,
@@ -79,7 +83,7 @@ export function RoomProvider({ children }) {
     addRoom,
     updateRoom,
     deleteRoom,
-  }), [rooms, loading, getRoom, roomName, buildings, getAvailability, refreshRooms, addRoom, updateRoom, deleteRoom]);
+  }), [rooms, loading, error, getRoom, roomName, buildings, getAvailability, refreshRooms, addRoom, updateRoom, deleteRoom]);
 
   return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
 }
