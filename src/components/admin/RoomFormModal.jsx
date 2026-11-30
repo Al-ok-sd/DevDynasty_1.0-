@@ -5,14 +5,9 @@ import { ROOM_TYPES } from '../../data/rooms.js';
 import { FACILITY_INFO } from '../../data/facilities.js';
 
 const FACILITIES = Object.keys(FACILITY_INFO);
-const STATUS_OPTS = [
-  { value: 'available', label: 'Available' },
-  { value: 'unavailable', label: 'Unavailable' },
-  { value: 'maintenance', label: 'Under maintenance' },
-];
 const BLANK = {
   id: '', number: '', name: '', type: 'classroom', building: '', floor: '1', capacity: '30', area: '40',
-  facilities: ['Wi-Fi'], description: '', requiresApproval: false, status: 'available', maintenanceNote: '',
+  facilities: ['Wi-Fi'], description: '', requiresApproval: false,
 };
 
 const int = (v) => (/^\d+$/.test(String(v).trim()) ? Number(v) : NaN);
@@ -33,7 +28,20 @@ function validate(f, { mode, existingIds }) {
 }
 
 function RoomForm({ mode, room, onSave, onClose, existingIds, buildings }) {
-  const [f, setF] = useState(() => (room ? { ...BLANK, ...room, floor: String(room.floor), capacity: String(room.capacity), area: String(room.area) } : BLANK));
+  const [f, setF] = useState(() => {
+    if (!room) return BLANK;
+    const editableRoom = { ...room };
+    delete editableRoom.status;
+    delete editableRoom.maintenanceNote;
+    return {
+      ...BLANK,
+      ...editableRoom,
+      id: room.roomId,
+      floor: String(room.floor),
+      capacity: String(room.capacity),
+      area: String(room.area),
+    };
+  });
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState('');
   const errors = validate(f, { mode, existingIds });
@@ -42,7 +50,9 @@ function RoomForm({ mode, room, onSave, onClose, existingIds, buildings }) {
   const toggle = (name) =>
     setF((s) => ({ ...s, facilities: s.facilities.includes(name) ? s.facilities.filter((x) => x !== name) : [...s.facilities, name] }));
 
-  const submit = (e) => {
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e) => {
     e.preventDefault();
     setTouched(true);
     if (Object.keys(errors).length) return;
@@ -56,16 +66,17 @@ function RoomForm({ mode, room, onSave, onClose, existingIds, buildings }) {
       capacity: Number(f.capacity),
       area: Number(f.area),
       description: f.description.trim() || 'No description provided.',
-      maintenanceNote: f.status === 'maintenance' ? f.maintenanceNote.trim() : '',
     };
-    const res = onSave(data);
+    setSaving(true);
+    const res = await onSave(data);
+    setSaving(false);
     if (res.ok) onClose();
     else setError(res.error);
   };
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
-      <h2 className="text-xl sm:text-2xl">{mode === 'add' ? 'ADD ROOM' : `EDIT ${room.id}`}</h2>
+      <h2 className="text-xl sm:text-2xl">{mode === 'add' ? 'ADD ROOM' : `EDIT ${room.roomId || room.id}`}</h2>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Input label="Room ID" placeholder="e.g. CLS-501" value={f.id} disabled={mode === 'edit'}
@@ -83,15 +94,7 @@ function RoomForm({ mode, room, onSave, onClose, existingIds, buildings }) {
       </div>
       <datalist id="building-list">{buildings.map((b) => <option key={b} value={b} />)}</datalist>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Area (m²)" type="number" min={1} value={f.area} onChange={set('area')} error={show('area')} />
-        <Select label="Availability status" options={STATUS_OPTS} value={f.status} onChange={set('status')} />
-      </div>
-
-      {f.status === 'maintenance' && (
-        <Input label="Maintenance note (optional)" placeholder="e.g. Projector replacement until Friday" maxLength={120}
-          value={f.maintenanceNote} onChange={set('maintenanceNote')} />
-      )}
+      <Input label="Area (m²)" type="number" min={1} value={f.area} onChange={set('area')} error={show('area')} />
 
       <div>
         <span className="hud-label mb-2 block">Facilities</span>
@@ -122,7 +125,7 @@ function RoomForm({ mode, room, onSave, onClose, existingIds, buildings }) {
       <FormAlert>{error}</FormAlert>
 
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
-        <Button type="submit" className="flex-1">{mode === 'add' ? 'ADD ROOM' : 'SAVE CHANGES'}</Button>
+        <Button type="submit" className="flex-1" disabled={saving}>{saving ? 'SAVING...' : mode === 'add' ? 'ADD ROOM' : 'SAVE CHANGES'}</Button>
         <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>CANCEL</Button>
       </div>
     </form>

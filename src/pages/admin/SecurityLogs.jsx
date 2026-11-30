@@ -1,119 +1,131 @@
-import { useMemo, useState } from 'react';
-import { Download, Search, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Download, Search } from 'lucide-react';
 import PageHead from '../../components/admin/PageHead.jsx';
-import SecurityMonitor from '../../components/security/SecurityMonitor.jsx';
 import Pager from '../../components/admin/Pager.jsx';
 import { SeverityBadge } from '../../components/admin/badges.jsx';
 import { TD, TH, TR } from '../../components/admin/table.js';
-import { Button, ConfirmModal, Input, Select } from '../../components/ui/index.js';
-import { useApp } from '../../context/AppContext.jsx';
-import { useAudit } from '../../context/AuditContext.jsx';
-import { useAuth } from '../../context/AuthContext.jsx';
+import { Button, Input, Select } from '../../components/ui/index.js';
+import { getSecurityLogs } from '../../api/admin.js';
 
-const PAGE = 12;
-const SEV = [{ value: 'all', label: 'All severities' }, { value: 'info', label: 'Info' }, { value: 'warning', label: 'Warning' }, { value: 'critical', label: 'Critical' }];
-const TYPES = [{ value: 'all', label: 'All types' }, ...['auth', 'booking', 'academic', 'room', 'user', 'system', 'qr', 'security'].map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))];
-const fmt = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const LIMIT = 25;
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'All outcomes' },
+  { value: 'success', label: 'Success' },
+  { value: 'warning', label: 'Warning' },
+  { value: 'failure', label: 'Failure' },
+];
+const CATEGORY_OPTIONS = [
+  { value: 'all', label: 'All categories' },
+  ...['login_success', 'login_failed', 'booking', 'qr', 'unauthorized', 'account', 'admin'].map((value) => ({
+    value,
+    label: value.replace(/_/g, ' '),
+  })),
+];
+const fmt = (date) => new Date(date).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const severity = (status) => status === 'failure' ? 'critical' : status === 'warning' ? 'warning' : 'info';
 
-function EventLog() {
-  const { logs, log, clearLogs } = useAudit();
-  const { user } = useAuth();
-  const { addToast } = useApp();
-  const [f, setF] = useState({ q: '', severity: 'all', type: 'all' });
-  const [page, setPage] = useState(1);
-  const [clearing, setClearing] = useState(false);
+export default function SecurityLogs() {
+  const [filters, setFilters] = useState({ q: '', status: 'all', category: 'all', page: 1 });
+  const [response, setResponse] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const set = (k) => (e) => { setF((s) => ({ ...s, [k]: e.target.value })); setPage(1); };
-  const list = useMemo(() => {
-    const s = f.q.trim().toLowerCase();
-    return logs.filter((l) =>
-      (f.severity === 'all' || l.severity === f.severity) &&
-      (f.type === 'all' || l.type === f.type) &&
-      (!s || [l.message, l.actor].some((v) => v.toLowerCase().includes(s)))
-    );
-  }, [logs, f]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    getSecurityLogs({
+      page: filters.page,
+      limit: LIMIT,
+      order: 'desc',
+      ...(filters.status !== 'all' && { status: filters.status }),
+      ...(filters.category !== 'all' && { category: filters.category }),
+    })
+      .then((result) => { if (active) setResponse(result); })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filters.page, filters.status, filters.category]);
 
-  const pages = Math.max(1, Math.ceil(list.length / PAGE));
-  const current = Math.min(page, pages);
-  const rows = list.slice((current - 1) * PAGE, current * PAGE);
-  const alerts = logs.filter((l) => l.severity !== 'info').length;
+  const logs = response?.logs ?? [];
+  const filteredLogs = useMemo(() => {
+    const text = filters.q.trim().toLowerCase();
+    return logs.filter((log) => !text || [
+      log.action,
+      log.description,
+      log.user?.email,
+      log.ipAddress,
+    ].some((value) => value?.toLowerCase().includes(text)));
+  }, [logs, filters.q]);
+
+  const setFilter = (key) => (event) => {
+    setFilters((current) => ({ ...current, [key]: event.target.value, page: 1 }));
+  };
 
   const exportCsv = () => {
-    const rowsOut = [['time', 'severity', 'type', 'actor', 'message'], ...list.map((l) => [l.time, l.severity, l.type, l.actor, l.message])];
-    const csv = rowsOut.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = 'campusspace-security-log.csv';
-    a.click();
-    URL.revokeObjectURL(a.href);
-    addToast({ title: 'Log exported', message: `${list.length} entries saved as CSV.`, tone: 'success' });
+    const rows = [
+      ['time', 'status', 'action', 'user', 'ip', 'description'],
+      ...filteredLogs.map((log) => [log.createdAt, log.status, log.action, log.user?.email ?? log.userId ?? '', log.ipAddress ?? '', log.description]),
+    ];
+    const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    link.download = 'campusspace-security-log.csv';
+    link.click();
+    URL.revokeObjectURL(link.href);
   };
 
-  const confirmClear = () => {
-    clearLogs();
-    log({ type: 'system', severity: 'warning', actor: user.email, message: 'Security log cleared' });
-    setClearing(false);
-    setPage(1);
-  };
-
+  const summary = response?.summary;
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm">{logs.length} events recorded, {alerts} warnings or critical alerts.</p>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" icon={Download} onClick={exportCsv} disabled={!list.length}>EXPORT CSV</Button>
-          <Button variant="ghost" icon={Trash2} onClick={() => setClearing(true)} disabled={!logs.length}>Clear log</Button>
+      <PageHead title="SECURITY CENTER" subtitle="Append-only security events recorded by the backend. Filters and totals are server-backed.">
+        <Button variant="secondary" icon={Download} onClick={exportCsv} disabled={!filteredLogs.length}>EXPORT CURRENT PAGE</Button>
+      </PageHead>
+
+      {summary && (
+        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {[
+            ['Successful logins', summary.successfulLogins],
+            ['Failed logins', summary.failedLogins],
+            ['Booking events', summary.bookingActivities],
+            ['QR attempts', summary.qrVerificationAttempts],
+            ['Unauthorized attempts', summary.unauthorizedAccessAttempts],
+          ].map(([label, count]) => (
+            <div key={label} className="surface p-4"><p className="text-xs">{label}</p><p className="mt-2 font-display text-2xl text-ink">{count}</p></div>
+          ))}
         </div>
-      </div>
+      )}
+
+      {error && <p role="alert" className="mb-4 rounded-md border border-crimson/40 bg-crimson/10 p-3 text-sm text-ink">Could not load security events: {error}</p>}
 
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
-        <Input label="Search" icon={Search} placeholder="Message or user" value={f.q} onChange={set('q')} />
-        <Select label="Severity" options={SEV} value={f.severity} onChange={set('severity')} />
-        <Select label="Type" options={TYPES} value={f.type} onChange={set('type')} />
+        <Input label="Search current page" icon={Search} placeholder="Action, user, IP or description" value={filters.q} onChange={setFilter('q')} />
+        <Select label="Outcome" options={STATUS_OPTIONS} value={filters.status} onChange={setFilter('status')} />
+        <Select label="Category" options={CATEGORY_OPTIONS} value={filters.category} onChange={setFilter('category')} />
       </div>
 
       <div className="surface overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
-          <thead><tr>{['Time', 'Severity', 'Type', 'Actor', 'Event'].map((h) => <th key={h} className={TH}>{h}</th>)}</tr></thead>
+        <table className="w-full min-w-[900px] text-left text-sm">
+          <thead><tr>{['Time', 'Outcome', 'Action', 'User / IP', 'Event'].map((heading) => <th key={heading} className={TH}>{heading}</th>)}</tr></thead>
           <tbody>
-            {rows.map((l) => (
-              <tr key={l.id} className={TR}>
-                <td className={`${TD} whitespace-nowrap`}>{fmt(l.time)}</td>
-                <td className={TD}><SeverityBadge severity={l.severity} /></td>
-                <td className={`${TD} capitalize`}>{l.type}</td>
-                <td className={`${TD} max-w-[220px] truncate`}>{l.actor}</td>
-                <td className={`${TD} text-ink`}>{l.message}</td>
+            {filteredLogs.map((log) => (
+              <tr key={log.id} className={TR}>
+                <td className={`${TD} whitespace-nowrap`}>{fmt(log.createdAt)}</td>
+                <td className={TD}><SeverityBadge severity={severity(log.status)} /></td>
+                <td className={`${TD} whitespace-nowrap`}>{log.action.replace(/_/g, ' ')}</td>
+                <td className={`${TD} max-w-[220px] truncate`}>{log.user?.email ?? log.ipAddress ?? 'System'}</td>
+                <td className={`${TD} text-ink`}>{log.description}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={5} className="px-4 py-12 text-center">No events match these filters.</td></tr>}
+            {!loading && !filteredLogs.length && <tr><td colSpan={5} className="px-4 py-12 text-center">No security events match these filters.</td></tr>}
+            {loading && <tr><td colSpan={5} className="px-4 py-12 text-center">Loading security events...</td></tr>}
           </tbody>
         </table>
       </div>
-      <div className="mt-4"><Pager page={current} total={list.length} pageSize={PAGE} onChange={setPage} /></div>
-
-      <ConfirmModal open={clearing} onClose={() => setClearing(false)} onConfirm={confirmClear}
-        title="CLEAR SECURITY LOG?" confirmLabel="CLEAR LOG" message="All recorded events will be deleted. A new entry will note that the log was cleared." />
-    </div>
-  );
-}
-
-const TABS = [{ key: 'monitor', label: 'SECURITY MONITOR' }, { key: 'log', label: 'EVENT LOG' }];
-
-export default function SecurityLogs() {
-  const [tab, setTab] = useState('monitor');
-  return (
-    <div>
-      <PageHead title="SECURITY CENTER" subtitle="Live threat monitoring and the full event log. All data is mock.">
-        <div role="tablist" aria-label="Security views" className="flex rounded-md border border-line p-0.5">
-          {TABS.map((t) => (
-            <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
-              className={`rounded px-4 py-1.5 font-display text-xs tracking-wider transition-colors ${tab === t.key ? 'bg-crimson text-white shadow-glow' : 'text-mute hover:text-ink'}`}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </PageHead>
-      {tab === 'monitor' ? <SecurityMonitor /> : <EventLog />}
+      {response?.pagination && (
+        <div className="mt-4"><Pager page={response.pagination.page} total={response.pagination.total} pageSize={response.pagination.limit}
+          onChange={(page) => setFilters((current) => ({ ...current, page }))} /></div>
+      )}
     </div>
   );
 }

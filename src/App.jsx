@@ -9,6 +9,7 @@ import RoomDetails from './pages/RoomDetails.jsx';
 import About from './pages/About.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
+import ResetPassword from './pages/ResetPassword.jsx';
 import DesignSystem from './pages/DesignSystem.jsx';
 import NotFound from './pages/NotFound.jsx';
 
@@ -56,7 +57,7 @@ export default function App() {
 
         {/* Door QR landing page: opened by scanning the fixed QR on a room's door */}
         <Route
-          path="checkin/:roomId"
+          path="check-in"
           element={
             <ProtectedRoute roles={['student', 'teacher', 'moderator']}>
               <DashboardLayout />
@@ -93,6 +94,7 @@ export default function App() {
           <Route path="about" element={<About />} />
           <Route path="login" element={<Login />} />
           <Route path="register" element={<Register />} />
+          <Route path="reset-password" element={<ResetPassword />} />
           <Route path="design-system" element={<DesignSystem />} />
           <Route path="booking" element={<Navigate to="/rooms" replace />} />
           <Route path="*" element={<NotFound />} />

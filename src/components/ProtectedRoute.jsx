@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useAudit } from '../context/AuditContext.jsx';
 import { ROLE_HOME, ROLE_LABELS } from '../data/authData.js';
+import RouteLoader from './RouteLoader.jsx';
 
 // Redirects and records the attempt in the (mock) security log.
 function Deny({ to, state, entry }) {
@@ -18,13 +19,15 @@ function Deny({ to, state, entry }) {
 
 // Requires a signed-in user. Pass `roles` to restrict by role.
 export default function ProtectedRoute({ roles, children }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const location = useLocation();
   const path = location.pathname;
+  const returnTo = `${location.pathname}${location.search}`;
 
+  if (loading) return <RouteLoader />;
   if (!user) {
     return (
-      <Deny to="/login" state={{ from: path }}
+      <Deny to="/login" state={{ from: returnTo }}
         entry={{ type: 'security', tag: 'unauthorized', severity: 'warning', actor: 'guest', message: `Unauthenticated request for ${path}` }} />
     );
   }

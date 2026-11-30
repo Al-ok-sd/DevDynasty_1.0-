@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Building2, CalendarRange, ClipboardList, Layers, Timer, Users, Wrench } from 'lucide-react';
 import PageTransition from '../components/PageTransition.jsx';
@@ -14,22 +14,20 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useBookings } from '../context/BookingContext.jsx';
 import { useRooms } from '../context/RoomContext.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
-import { daySlots, freeHours } from '../utils/availability.js';
-import { classesOn, describeReservation } from '../utils/roomAvailability.js';
-import { validateBookingForm } from '../utils/bookings.js';
-import { DAY_MS, MAX_HOURS, fmtDate, fromISO, hourLabel, hourOf, toISO } from '../utils/time.js';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { serverDaySlots, rangeIsAvailable } from '../utils/serverAvailability.js';
+import { DAY_MS, MAX_DAYS, MAX_HOURS, addDays, fmtDate, fromISO, hourLabel, hourOf, toISO } from '../utils/time.js';
+import { useApp } from '../context/AppContext.jsx';
 
 export default function RoomDetails() {
   const { roomId } = useParams();
-  const { getRoom } = useRooms();
+  const { getRoom, getAvailability } = useRooms();
   const { settings } = useSettings();
   const room = getRoom(roomId);
   const [params] = useSearchParams();
   const location = useLocation();
   const { user } = useAuth();
-  const { availability, now, createBooking } = useBookings();
+  const { myBookings, now, createBooking } = useBookings();
+  const { addToast } = useApp();
   const todayISO = toISO(now);
 
   const qDate = params.get('date');
@@ -41,13 +39,63 @@ export default function RoomDetails() {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(null);
+  const [availabilityByDate, setAvailabilityByDate] = useState({});
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [weekOffset, setWeekOffset] = useState(() =>
     Math.min(MAX_WEEKS, Math.max(0, Math.floor(Math.round((fromISO(initialDate) - fromISO(todayISO)) / DAY_MS) / 7)))
   );
 
+  const slotDate = form.date && form.date >= todayISO ? form.date : todayISO;
+  useEffect(() => {
+    if (!room) return undefined;
+    let active = true;
+    const base = addDays(fromISO(todayISO), weekOffset * 7);
+    const dates = new Set(Array.from({ length: 7 }, (_, index) => toISO(addDays(base, index))));
+    dates.add(slotDate);
+    setAvailabilityLoading(true);
+    Promise.all([...dates].map(async (date) => {
+      try {
+        return [date, await getAvailability(room.id, date)];
+      } catch (error) {
+        return [date, { error: error.message }];
+      }
+    })).then((entries) => {
+      if (!active) return;
+      const failures = entries.filter(([, value]) => value.error);
+      setAvailabilityByDate((current) => ({ ...current, ...Object.fromEntries(entries.filter(([, value]) => !value.error)) }));
+      if (failures.length) {
+        addToast({ title: 'Availability could not be loaded', message: failures[0][1].error, tone: 'danger' });
+      }
+      setAvailabilityLoading(false);
+    });
+    return () => { active = false; };
+  }, [room?.id, todayISO, weekOffset, slotDate, getAvailability, addToast]);
+
   const errors = useMemo(
-    () => (room ? validateBookingForm(form, room, { bookings: availability, userId: user?.id, now }) : {}),
-    [form, room, availability, user, now]
+    () => {
+      if (!room) return {};
+      const result = {};
+      if (!form.date) result.date = 'Select a booking date.';
+      else if (form.date < todayISO) result.date = 'Date cannot be in the past.';
+      else if (form.date > toISO(addDays(now, MAX_DAYS))) result.date = `Bookings open up to ${MAX_DAYS} days ahead.`;
+      if (!form.start) result.start = 'Select a start time.';
+      if (!form.end) result.end = 'Select an end time.';
+      const start = form.start ? hourOf(form.start) : NaN;
+      const end = form.end ? hourOf(form.end) : NaN;
+      if (form.start && form.end && end <= start) result.end = 'End time must be after start time.';
+      else if (form.start && form.end && end - start > MAX_HOURS) result.end = `Maximum ${MAX_HOURS} hours per booking.`;
+      if (form.date && form.start && form.end && !result.date && !result.start && !result.end) {
+        const data = availabilityByDate[form.date];
+        if (data && !rangeIsAvailable(data, form.start, form.end)) result.range = data.reason || 'This time is no longer available.';
+      }
+      if (form.purpose.trim().length < 5) result.purpose = 'Describe the purpose (min 5 characters).';
+      else if (form.purpose.trim().length > 120) result.purpose = 'Keep it under 120 characters.';
+      const participants = Number(form.participants);
+      if (!Number.isInteger(participants) || participants < 1) result.participants = 'Enter at least 1 participant.';
+      else if (participants > room.capacity) result.participants = `Maximum capacity is ${room.capacity}.`;
+      return result;
+    },
+    [form, room, todayISO, now, availabilityByDate]
   );
 
   if (!room) {
@@ -84,8 +132,7 @@ export default function RoomDetails() {
     setFormError('');
     if (Object.keys(errors).length) return;
     setSubmitting(true);
-    await sleep(600);
-    const res = createBooking({ ...form, roomId: room.id });
+    const res = await createBooking({ ...form, roomId: room.id });
     setSubmitting(false);
     if (res.ok) {
       setConfirmed(res.booking);
@@ -94,21 +141,20 @@ export default function RoomDetails() {
     } else setFormError(res.error);
   };
 
-  const todayFree = freeHours(room, todayISO, availability, user?.id, now).length;
-  const slotDate = form.date && form.date >= todayISO ? form.date : todayISO;
-  const slots = daySlots(room, slotDate, availability, user?.id, now);
+  const todaySlots = serverDaySlots(room, todayISO, availabilityByDate[todayISO], myBookings, now);
+  const todayFree = todaySlots.filter((slot) => slot.state === 'free').length;
+  const slots = serverDaySlots(room, slotDate, availabilityByDate[slotDate], myBookings, now);
   const freeSlots = slots.filter((s) => s.state === 'free');
-  const dayClasses = classesOn(room.id, slotDate, availability);
 
   const specs = [
-    ['Room ID', room.id, ClipboardList],
+    ['Room ID', room.roomId, ClipboardList],
     ['Type', typeLabel(room.type), Wrench],
     ['Building', room.building, Building2],
     ['Floor', floorLabel(room.floor), Layers],
     ['Maximum capacity', `${room.capacity} people`, Users],
-    ['Floor area', `${room.area} m²`, Layers],
+    ['Floor area', room.area ? `${room.area} m²` : 'Not specified', Layers],
     ['Operating hours', '08:00 - 20:00', Timer],
-    ['Booking', room.requiresApproval ? 'Approval required' : 'Instant', ClipboardList],
+    ['Booking', 'Server policy', ClipboardList],
   ];
 
   return (
@@ -133,7 +179,7 @@ export default function RoomDetails() {
           </div>
 
           <div>
-            <p className="font-display text-xs tracking-[0.16em] text-crimson">ID {room.id} // {typeLabel(room.type).toUpperCase()}</p>
+            <p className="font-display text-xs tracking-[0.16em] text-crimson">ID {room.roomId} // {typeLabel(room.type).toUpperCase()}</p>
             <h1 className="mt-2 text-3xl sm:text-4xl lg:text-5xl">{room.name}</h1>
             <p className="mt-2">{room.building}, {floorLabel(room.floor)}</p>
             <p className="mt-4 max-w-2xl">{room.description}</p>
@@ -170,12 +216,14 @@ export default function RoomDetails() {
           </Panel>
 
           <Panel title="WEEKLY AVAILABILITY" icon={CalendarRange}>
-            <WeeklyCalendar room={room} availability={availability} userId={user?.id} now={now}
+            <WeeklyCalendar room={room} availabilityByDate={availabilityByDate} myBookings={myBookings} now={now}
               weekOffset={weekOffset} setWeekOffset={setWeekOffset} selection={form} onPick={pick} />
           </Panel>
 
           <Panel title={`AVAILABLE TIME SLOTS // ${fmtDate(slotDate).toUpperCase()}`} icon={Timer}>
-            {freeSlots.length ? (
+            {availabilityLoading ? (
+              <p role="status" className="text-sm text-mute">Loading live availability…</p>
+            ) : freeSlots.length ? (
               <ul className="flex flex-wrap gap-2">
                 {freeSlots.map((s) => {
                   const selected = form.date === slotDate && form.start && hourOf(form.start) <= s.hour && s.hour < hourOf(form.end || form.start);
@@ -193,12 +241,6 @@ export default function RoomDetails() {
               </ul>
             ) : (
               <p className="text-sm">No free slots on this date. Try another day on the calendar.</p>
-            )}
-            {dayClasses.length > 0 && (
-              <ul className="mt-4 space-y-1.5 border-t border-line pt-3 text-xs">
-                {dayClasses.map((c) => <li key={c.id} className="text-warn">{describeReservation(c)}</li>)}
-                <li>Classes are official timetable entries. Choose another time or room to book.</li>
-              </ul>
             )}
           </Panel>
         </div>

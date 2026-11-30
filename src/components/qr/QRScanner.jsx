@@ -51,7 +51,7 @@ export default function QRScanner({ onResult }) {
   const start = async () => {
     setError('');
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Camera is not available here. It needs HTTPS (or localhost) and a supported browser. Use the room code instead.');
+      setError('Camera is not available here. Open this page on a camera-enabled device to scan the door QR.');
       setState('error');
       return;
     }
@@ -69,8 +69,8 @@ export default function QRScanner({ onResult }) {
       release();
       setError(
         e?.name === 'NotAllowedError'
-          ? 'Camera permission was denied. Allow camera access in your browser settings, or use the room code instead.'
-          : 'Could not start the camera. Use the room code instead.'
+          ? 'Camera permission was denied. Allow camera access in your browser settings, then try again.'
+          : 'Could not start the camera. Try again on a camera-enabled device.'
       );
       setState('error');
     }

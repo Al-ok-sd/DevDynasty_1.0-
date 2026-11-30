@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Building2, CalendarDays, Clock, Search, SearchX, Users, LayoutGrid, RotateCcw } from 'lucide-react';
 import PageTransition from '../components/PageTransition.jsx';
@@ -8,8 +8,9 @@ import { ROOM_TYPES, typeLabel } from '../data/rooms.js';
 import { useRooms } from '../context/RoomContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useBookings } from '../context/BookingContext.jsx';
-import { freeHours, rangeCheck } from '../utils/availability.js';
 import { HOURS, MAX_DAYS, addDays, fmtDate, hourLabel, hourOf, toISO } from '../utils/time.js';
+import { rangeIsAvailable, serverDaySlots } from '../utils/serverAvailability.js';
+import { useApp } from '../context/AppContext.jsx';
 
 const TYPE_OPTS = [{ value: 'all', label: 'All types' }, ...ROOM_TYPES];
 const CAPACITY_OPTS = [
@@ -22,8 +23,11 @@ const AVAIL = [{ value: 'all', label: 'All' }, { value: 'available', label: 'Ava
 
 export default function Rooms() {
   const { user } = useAuth();
-  const { availability, now } = useBookings();
-  const { rooms, buildings } = useRooms();
+  const { myBookings, now } = useBookings();
+  const { rooms, buildings, loading: roomsLoading, getAvailability } = useRooms();
+  const { addToast } = useApp();
+  const [availabilityByRoom, setAvailabilityByRoom] = useState({});
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const BUILDING_OPTS = [{ value: 'all', label: 'All buildings' }, ...buildings.map((b) => ({ value: b, label: b }))];
   const todayISO = toISO(now);
   const initial = { q: '', type: 'all', building: 'all', capacity: '0', date: todayISO, start: '', end: '', availability: 'all' };
@@ -36,8 +40,30 @@ export default function Rooms() {
     if (!f.start) return null;
     const s = hourOf(f.start);
     const e = f.end ? hourOf(f.end) : s + 1;
-    return e > s ? { s, e } : null;
+    return e > s ? { s, e, startTime: hourLabel(s), endTime: hourLabel(e) } : null;
   }, [f.start, f.end]);
+
+  useEffect(() => {
+    let active = true;
+    if (roomsLoading) return () => { active = false; };
+    setAvailabilityLoading(true);
+    Promise.all(rooms.map(async (room) => {
+      try {
+        return [room.id, await getAvailability(room.id, date)];
+      } catch (error) {
+        return [room.id, { error: error.message }];
+      }
+    })).then((entries) => {
+      if (!active) return;
+      const failures = entries.filter(([, value]) => value.error);
+      setAvailabilityByRoom(Object.fromEntries(entries.filter(([, value]) => !value.error)));
+      if (failures.length) {
+        addToast({ title: 'Availability could not be loaded', message: failures[0][1].error, tone: 'danger' });
+      }
+      setAvailabilityLoading(false);
+    });
+    return () => { active = false; };
+  }, [rooms, roomsLoading, date, getAvailability, addToast]);
 
   const results = useMemo(() => {
     const q = f.q.trim().toLowerCase();
@@ -46,16 +72,17 @@ export default function Rooms() {
       if (f.building !== 'all' && r.building !== f.building) return false;
       if (r.capacity < Number(f.capacity)) return false;
       if (!q) return true;
-      return [r.name, r.id, r.building, typeLabel(r.type), ...r.facilities].some((v) => v.toLowerCase().includes(q));
+      return [r.name, r.roomId, r.building, typeLabel(r.type), ...r.facilities].some((v) => v.toLowerCase().includes(q));
     })
       .map((room) => {
-        if (room.status !== 'available') return { room, free: [], status: 'offline' };
-        const free = freeHours(room, date, availability, user?.id, now);
-        const ok = range ? rangeCheck(room, date, range.s, range.e, availability, user?.id, now).free : free.length > 0;
+        const data = availabilityByRoom[room.id];
+        if (room.status !== 'available' || !data?.isBookable) return { room, free: [], status: 'offline' };
+        const free = serverDaySlots(room, date, data, myBookings, now).filter((slot) => slot.state === 'free').map((slot) => slot.hour);
+        const ok = range ? rangeIsAvailable(data, range.startTime, range.endTime) : free.length > 0;
         return { room, free, status: ok ? 'available' : 'booked' };
       })
       .filter((r) => f.availability === 'all' || r.status === f.availability);
-  }, [f, date, range, availability, user, now, rooms]);
+  }, [f, date, range, availabilityByRoom, myBookings, now, rooms]);
 
   const dirty = JSON.stringify(f) !== JSON.stringify(initial);
 
@@ -105,7 +132,9 @@ export default function Rooms() {
         {range && ` // ${hourLabel(range.s)}-${hourLabel(range.e)}`}
       </p>
 
-      {results.length ? (
+      {roomsLoading || availabilityLoading ? (
+        <p role="status" className="mt-8 text-center text-sm text-mute">Loading live room availability…</p>
+      ) : results.length ? (
         <div className="mt-4 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {results.map((r, i) => (
             <RoomCard key={r.room.id} {...r} range={range} date={date} index={i} />

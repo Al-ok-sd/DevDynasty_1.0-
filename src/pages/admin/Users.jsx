@@ -7,7 +7,6 @@ import { SELECT_SM, TD, TH, TR } from '../../components/admin/table.js';
 import { Button, ConfirmModal, Input, Select } from '../../components/ui/index.js';
 import { ROLE_LABELS } from '../../data/authData.js';
 import { useApp } from '../../context/AppContext.jsx';
-import { useAuditSafe } from './useAudit.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useBookings } from '../../context/BookingContext.jsx';
 
@@ -19,10 +18,10 @@ export default function Users() {
   const { user, directory, setUserStatus } = useAuth();
   const { bookings } = useBookings();
   const { addToast } = useApp();
-  const log = useAuditSafe();
   const [f, setF] = useState({ q: '', role: 'all', status: 'all' });
   const [page, setPage] = useState(1);
   const [suspending, setSuspending] = useState(null);
+  const [updating, setUpdating] = useState(false);
 
   const counts = useMemo(() => {
     const m = new Map();
@@ -45,10 +44,16 @@ export default function Users() {
   const rows = list.slice((current - 1) * PAGE, current * PAGE);
   const suspendedCount = directory.filter((u) => u.status !== 'active').length;
 
-  const change = (target, status) => {
-    setUserStatus(target.id, status);
-    log({ type: 'user', severity: status === 'active' ? 'info' : 'warning', actor: user.email, message: `${status === 'active' ? 'Reactivated' : 'Suspended'} account of ${target.name}` });
-    addToast({ title: status === 'active' ? 'Account reactivated' : 'Account suspended', message: `${target.name} ${status === 'active' ? 'can sign in again' : 'can no longer sign in'}.`, tone: status === 'active' ? 'success' : 'warning' });
+  const change = async (target, status) => {
+    setUpdating(true);
+    const result = await setUserStatus(target.id, status);
+    setUpdating(false);
+    if (!result.ok) {
+      addToast({ title: 'Account status update failed', message: result.error, tone: 'danger' });
+      return false;
+    }
+    addToast({ title: status === 'active' ? 'Account reactivated' : 'Account suspended', message: result.message || `${target.name} ${status === 'active' ? 'can sign in again' : 'can no longer sign in'}.`, tone: status === 'active' ? 'success' : 'warning' });
+    return true;
   };
 
   return (
@@ -81,9 +86,9 @@ export default function Users() {
                     {locked ? (
                       <span className="text-xs text-mute">Protected</span>
                     ) : u.status === 'active' ? (
-                      <Button variant="secondary" size="sm" icon={ShieldOff} onClick={() => setSuspending(u)}>Suspend</Button>
+                      <Button variant="secondary" size="sm" icon={ShieldOff} disabled={updating} onClick={() => setSuspending(u)}>Suspend</Button>
                     ) : (
-                      <Button variant="secondary" size="sm" icon={ShieldCheck} onClick={() => change(u, 'active')}>Reactivate</Button>
+                      <Button variant="secondary" size="sm" icon={ShieldCheck} disabled={updating} onClick={() => change(u, 'active')}>Reactivate</Button>
                     )}
                   </td>
                 </tr>
@@ -96,7 +101,7 @@ export default function Users() {
       <div className="mt-4"><Pager page={current} total={list.length} pageSize={PAGE} onChange={setPage} /></div>
 
       <ConfirmModal open={!!suspending} onClose={() => setSuspending(null)}
-        onConfirm={() => { change(suspending, 'suspended'); setSuspending(null); }}
+        onConfirm={async () => { if (await change(suspending, 'suspended')) setSuspending(null); }}
         title="SUSPEND ACCOUNT?" confirmLabel="SUSPEND" cancelLabel="CANCEL"
         message={suspending ? `${suspending.name} will be blocked from signing in. Their existing bookings are not cancelled.` : ''} />
     </div>

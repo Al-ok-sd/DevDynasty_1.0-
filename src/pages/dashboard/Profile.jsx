@@ -16,7 +16,7 @@ export default function Profile() {
   const { user, directory, updateProfile, changePassword } = useAuth();
   const { myBookings } = useBookings();
   const { addToast } = useApp();
-  const me = directory.find((u) => u.id === user.id);
+  const me = directory.find((u) => u.id === user.id) ?? user;
 
   const [name, setName] = useState(user.name);
   const [nameError, setNameError] = useState('');
@@ -24,17 +24,18 @@ export default function Profile() {
   const [pwErrors, setPwErrors] = useState({});
   const [pwFormError, setPwFormError] = useState('');
 
-  const saveName = (e) => {
+  const saveName = async (e) => {
     e.preventDefault();
     const n = name.trim();
     if (n.length < 3) return setNameError('Enter your full name (min 3 characters).');
     if (!/^[\p{L}][\p{L} .'-]*$/u.test(n)) return setNameError('Name can only contain letters and spaces.');
     setNameError('');
-    updateProfile({ name: n });
-    addToast({ title: 'Profile updated', message: 'Your name was saved.', tone: 'success' });
+    const result = await updateProfile({ name: n });
+    if (result.ok) addToast({ title: 'Profile updated', message: 'Your name was saved.', tone: 'success' });
+    else setNameError(result.error);
   };
 
-  const savePassword = (e) => {
+  const savePassword = async (e) => {
     e.preventDefault();
     const errs = {};
     if (!pw.current) errs.current = 'Enter your current password.';
@@ -44,7 +45,7 @@ export default function Profile() {
     setPwErrors(errs);
     setPwFormError('');
     if (Object.keys(errs).length) return;
-    const res = changePassword({ current: pw.current, next: pw.next });
+    const res = await changePassword({ current: pw.current, next: pw.next });
     if (res.ok) {
       setPw({ current: '', next: '', confirm: '' });
       addToast({ title: 'Password changed', message: 'Use your new password next time you sign in.', tone: 'success' });
@@ -54,7 +55,7 @@ export default function Profile() {
   const rows = [
     ['University email', user.email],
     [user.role === 'teacher' ? 'Staff ID' : 'Student ID', user.studentId],
-    ['Member since', me ? new Date(me.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'],
+    ['Member since', me.joinedAt ? new Date(me.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'],
     ['Total bookings', myBookings.length],
   ];
 

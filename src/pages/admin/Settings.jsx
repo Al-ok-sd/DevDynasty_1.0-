@@ -7,17 +7,13 @@ import { RoleBadge } from '../../components/admin/badges.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 import { useAudit } from '../../context/AuditContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { useBookings } from '../../context/BookingContext.jsx';
 import { useAcademic } from '../../context/AcademicContext.jsx';
-import { useRooms } from '../../context/RoomContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 
 export default function Settings() {
-  const { user, resetUsers } = useAuth();
+  const { user } = useAuth();
   const { settings, update, resetSettings } = useSettings();
   const { log, resetLogs } = useAudit();
-  const { resetDemoData } = useBookings();
-  const { resetRooms } = useRooms();
   const { resetAcademic } = useAcademic();
   const { addToast } = useApp();
   const [confirming, setConfirming] = useState(false);
@@ -29,27 +25,24 @@ export default function Settings() {
   };
 
   const resetAll = () => {
-    resetDemoData();
-    resetRooms();
     resetAcademic();
-    resetUsers();
     resetSettings();
     resetLogs();
     setConfirming(false);
-    addToast({ title: 'Demo data reset', message: 'Bookings, rooms, users, academic schedules, settings and logs were restored.', tone: 'info' });
+    addToast({ title: 'Local preview data reset', message: "Only this browser's preview settings, academic schedules, and local activity log were reset. Server data was unchanged.", tone: 'info' });
   };
 
   return (
     <div className="max-w-3xl space-y-6">
-      <PageHead title="SETTINGS" subtitle="Booking rules and system controls. Changes apply immediately." />
+      <PageHead title="SETTINGS" subtitle="Browser-local preview controls only; these settings do not change server booking policy." />
 
-      <Panel title="BOOKING POLICY" icon={Settings2}>
+      <Panel title="LOCAL PREVIEW SETTINGS" icon={Settings2}>
         <div className="divide-y divide-white/5">
-          <Switch label="Lockdown mode" description="Pause all new reservations campus-wide. Existing bookings are unaffected." checked={settings.lockdown}
+          <Switch label="Lockdown preview" description="Preview-only flag; it does not prevent reservations through the server API." checked={settings.lockdown}
             onChange={(v) => change('lockdown', v, 'Lockdown mode', v ? 'critical' : 'warning')} />
-          <Switch label="Require approval for all bookings" description="Every new booking starts as pending, even for rooms that normally confirm instantly." checked={settings.requireApprovalAll}
+          <Switch label="Require approval preview" description="Preview-only flag; actual approval rules are enforced by the server." checked={settings.requireApprovalAll}
             onChange={(v) => change('requireApprovalAll', v, 'Approval for all bookings')} />
-          <Switch label="Auto-approve teacher bookings" description="Teacher accounts skip the approval queue." checked={settings.autoApproveTeachers}
+          <Switch label="Auto-approve teacher preview" description="Preview-only flag; actual approval rules are configured on the server." checked={settings.autoApproveTeachers}
             onChange={(v) => change('autoApproveTeachers', v, 'Auto-approval for teachers')} />
           <Switch label="Email notifications (mock)" description="Pretend to email admins about new requests. No emails are sent in this demo." checked={settings.emailNotifications}
             onChange={(v) => change('emailNotifications', v, 'Email notifications')} />
@@ -64,13 +57,13 @@ export default function Settings() {
         </dl>
       </Panel>
 
-      <Panel title="DEMO DATA" icon={Database}>
-        <p className="text-sm">Everything in this prototype is stored in your browser. Reset restores the original mock bookings, rooms, users, settings and security log.</p>
-        <Button variant="secondary" className="mt-4" onClick={() => setConfirming(true)}>RESET ALL DEMO DATA</Button>
+      <Panel title="LOCAL PREVIEW DATA" icon={Database}>
+        <p className="text-sm">Reset affects only browser-local academic schedules, preview settings, and local activity entries. Server accounts, rooms, bookings, and security records are not changed.</p>
+        <Button variant="secondary" className="mt-4" onClick={() => setConfirming(true)}>RESET LOCAL PREVIEW DATA</Button>
       </Panel>
 
       <ConfirmModal open={confirming} onClose={() => setConfirming(false)} onConfirm={resetAll}
-        title="RESET ALL DEMO DATA?" confirmLabel="RESET" message="Accounts you registered, rooms you added and every booking change will be lost." />
+        title="RESET LOCAL PREVIEW DATA?" confirmLabel="RESET" message="Only this browser's academic schedules, preview settings, and local activity log will be reset. Server data is untouched." />
     </div>
   );
 }
