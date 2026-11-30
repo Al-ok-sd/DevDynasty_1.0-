@@ -3,7 +3,7 @@ import { effectiveStatus } from './bookings.js';
 import { HOURS, addDays, fmtDate, fromISO, hourLabel, toISO } from './time.js';
 
 // Share of bookable hours that are occupied (timetable + bookings) over the next `days` days.
-export function occupancy(rooms, bookings, now, days = 7) {
+export function occupancy(rooms, ctx, now, days = 7) {
   const byHour = new Map(HOURS.map((h) => [h, { busy: 0, total: 0 }]));
   const byRoom = [];
   let busyAll = 0;
@@ -14,7 +14,7 @@ export function occupancy(rooms, bookings, now, days = 7) {
     let total = 0;
     for (let d = 0; d < days; d++) {
       const date = toISO(addDays(now, d));
-      daySlots(room, date, bookings, undefined, now).forEach((s) => {
+      daySlots(room, date, ctx, undefined, now).forEach((s) => {
         if (s.state === 'past' || s.state === 'closed') return;
         const isBusy = s.state === 'busy' || s.state === 'mine';
         total++;

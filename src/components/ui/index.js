@@ -11,3 +11,4 @@ export { default as Select } from './Select.jsx';
 export { default as Modal } from './Modal.jsx';
 export { default as Switch } from './Switch.jsx';
 export { default as ConfirmModal } from './ConfirmModal.jsx';
+export { default as Textarea } from './Textarea.jsx';

@@ -1,0 +1,218 @@
+import { useMemo, useState } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Building2, CalendarRange, ClipboardList, Layers, Timer, Users, Wrench } from 'lucide-react';
+import PageTransition from '../components/PageTransition.jsx';
+import Panel from '../components/dashboard/Panel.jsx';
+import RoomImage from '../components/rooms/RoomImage.jsx';
+import WeeklyCalendar, { MAX_WEEKS } from '../components/rooms/WeeklyCalendar.jsx';
+import BookingForm from '../components/rooms/BookingForm.jsx';
+import BookingConfirmModal from '../components/rooms/BookingConfirmModal.jsx';
+import { Badge, Button, Card } from '../components/ui/index.js';
+import { floorLabel, typeLabel } from '../data/rooms.js';
+import { facilityInfo } from '../data/facilities.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useBookings } from '../context/BookingContext.jsx';
+import { useRooms } from '../context/RoomContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
+import { daySlots, freeHours } from '../utils/availability.js';
+import { classesOn, describeReservation } from '../utils/roomAvailability.js';
+import { validateBookingForm } from '../utils/bookings.js';
+import { DAY_MS, MAX_HOURS, fmtDate, fromISO, hourLabel, hourOf, toISO } from '../utils/time.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export default function RoomDetails() {
+  const { roomId } = useParams();
+  const { getRoom } = useRooms();
+  const { settings } = useSettings();
+  const room = getRoom(roomId);
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const { user } = useAuth();
+  const { availability, now, createBooking } = useBookings();
+  const todayISO = toISO(now);
+
+  const qDate = params.get('date');
+  const initialDate = qDate && qDate >= todayISO ? qDate : todayISO;
+  const [form, setForm] = useState({
+    date: initialDate, start: params.get('start') ?? '', end: params.get('end') ?? '', purpose: '', participants: '1',
+  });
+  const [touched, setTouched] = useState({});
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmed, setConfirmed] = useState(null);
+  const [weekOffset, setWeekOffset] = useState(() =>
+    Math.min(MAX_WEEKS, Math.max(0, Math.floor(Math.round((fromISO(initialDate) - fromISO(todayISO)) / DAY_MS) / 7)))
+  );
+
+  const errors = useMemo(
+    () => (room ? validateBookingForm(form, room, { bookings: availability, userId: user?.id, now }) : {}),
+    [form, room, availability, user, now]
+  );
+
+  if (!room) {
+    return (
+      <PageTransition>
+        <Card variant="glass" className="mx-auto max-w-lg py-12 text-center">
+          <h1 className="text-3xl">Room not found</h1>
+          <p className="mt-2">No room matches ID "{roomId}".</p>
+          <Button to="/rooms" className="mt-6">Back to rooms</Button>
+        </Card>
+      </PageTransition>
+    );
+  }
+
+  const setField = (k, v) => {
+    setFormError('');
+    setForm((f) => ({ ...f, [k]: v }));
+    setTouched((t) => ({ ...t, [k]: true }));
+  };
+
+  // Click a free slot to start a booking; click the next hour to extend it.
+  const pick = (date, hour) => {
+    setFormError('');
+    setForm((f) => {
+      const extend = f.date === date && f.start && f.end && hourOf(f.end) === hour && hour + 1 - hourOf(f.start) <= MAX_HOURS;
+      return extend ? { ...f, end: hourLabel(hour + 1) } : { ...f, date, start: hourLabel(hour), end: hourLabel(hour + 1) };
+    });
+    setTouched((t) => ({ ...t, date: true, start: true, end: true }));
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setTouched({ date: true, start: true, end: true, purpose: true, participants: true });
+    setFormError('');
+    if (Object.keys(errors).length) return;
+    setSubmitting(true);
+    await sleep(600);
+    const res = createBooking({ ...form, roomId: room.id });
+    setSubmitting(false);
+    if (res.ok) {
+      setConfirmed(res.booking);
+      setForm((f) => ({ ...f, purpose: '' }));
+      setTouched({});
+    } else setFormError(res.error);
+  };
+
+  const todayFree = freeHours(room, todayISO, availability, user?.id, now).length;
+  const slotDate = form.date && form.date >= todayISO ? form.date : todayISO;
+  const slots = daySlots(room, slotDate, availability, user?.id, now);
+  const freeSlots = slots.filter((s) => s.state === 'free');
+  const dayClasses = classesOn(room.id, slotDate, availability);
+
+  const specs = [
+    ['Room ID', room.id, ClipboardList],
+    ['Type', typeLabel(room.type), Wrench],
+    ['Building', room.building, Building2],
+    ['Floor', floorLabel(room.floor), Layers],
+    ['Maximum capacity', `${room.capacity} people`, Users],
+    ['Floor area', `${room.area} m²`, Layers],
+    ['Operating hours', '08:00 - 20:00', Timer],
+    ['Booking', room.requiresApproval ? 'Approval required' : 'Instant', ClipboardList],
+  ];
+
+  return (
+    <PageTransition>
+      <Link to="/rooms" className="mb-6 inline-flex items-center gap-1.5 text-sm text-mute transition-colors hover:text-ink">
+        <ArrowLeft size={15} /> Back to rooms
+      </Link>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="min-w-0 space-y-6">
+          <div className="surface relative aspect-[16/8] overflow-hidden">
+            <RoomImage type={room.type} className="absolute inset-0 h-full w-full" />
+            <div className="absolute left-4 top-4 flex gap-2">
+              {room.status !== 'available' ? (
+                <Badge tone="warning" className="backdrop-blur">{room.status === 'maintenance' ? 'Under maintenance' : 'Unavailable'}</Badge>
+              ) : (
+                <Badge tone={todayFree ? 'success' : 'danger'} className="backdrop-blur">
+                  {todayFree ? `${todayFree} slots free today` : 'Fully booked today'}
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <p className="font-display text-xs tracking-[0.16em] text-crimson">ID {room.id} // {typeLabel(room.type).toUpperCase()}</p>
+            <h1 className="mt-2 text-3xl sm:text-4xl lg:text-5xl">{room.name}</h1>
+            <p className="mt-2">{room.building}, {floorLabel(room.floor)}</p>
+            <p className="mt-4 max-w-2xl">{room.description}</p>
+          </div>
+
+          <Panel title="SPECIFICATIONS" icon={ClipboardList}>
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {specs.map(([k, v, Icon]) => (
+                <div key={k} className="rounded-md border border-line bg-panel/60 p-3">
+                  <dt className="flex items-center gap-1.5 text-xs"><Icon size={12} /> {k}</dt>
+                  <dd className="mt-1 font-display text-sm text-ink">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
+
+          <Panel title="AVAILABLE EQUIPMENT" icon={Wrench}>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {room.facilities.map((name) => {
+                const info = facilityInfo(name);
+                const Icon = info.icon;
+                const detail = name === 'Computers' ? `${room.capacity} ${info.detail.toLowerCase()}` : info.detail;
+                return (
+                  <li key={name} className="flex items-start gap-3 rounded-md border border-line bg-panel/60 p-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-crimson/40 bg-crimson-soft text-crimson"><Icon size={17} /></span>
+                    <span>
+                      <span className="block font-display text-sm text-ink">{name}</span>
+                      <span className="block text-xs">{detail}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+
+          <Panel title="WEEKLY AVAILABILITY" icon={CalendarRange}>
+            <WeeklyCalendar room={room} availability={availability} userId={user?.id} now={now}
+              weekOffset={weekOffset} setWeekOffset={setWeekOffset} selection={form} onPick={pick} />
+          </Panel>
+
+          <Panel title={`AVAILABLE TIME SLOTS // ${fmtDate(slotDate).toUpperCase()}`} icon={Timer}>
+            {freeSlots.length ? (
+              <ul className="flex flex-wrap gap-2">
+                {freeSlots.map((s) => {
+                  const selected = form.date === slotDate && form.start && hourOf(form.start) <= s.hour && s.hour < hourOf(form.end || form.start);
+                  return (
+                    <li key={s.hour}>
+                      <button type="button" onClick={() => pick(slotDate, s.hour)}
+                        className={`rounded-md border px-3.5 py-2 font-display text-sm transition-colors ${
+                          selected ? 'border-crimson bg-crimson/30 text-ink shadow-glow' : 'border-ok/30 bg-ok/10 text-ink hover:bg-ok/25'
+                        }`}>
+                        {hourLabel(s.hour)}-{hourLabel(s.hour + 1)}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm">No free slots on this date. Try another day on the calendar.</p>
+            )}
+            {dayClasses.length > 0 && (
+              <ul className="mt-4 space-y-1.5 border-t border-line pt-3 text-xs">
+                {dayClasses.map((c) => <li key={c.id} className="text-warn">{describeReservation(c)}</li>)}
+                <li>Classes are official timetable entries. Choose another time or room to book.</li>
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <Card variant="glass" glow hud>
+            <BookingForm room={room} form={form} setField={setField} errors={errors} touched={touched}
+              formError={formError} locked={settings.lockdown} submitting={submitting} user={user} now={now} onSubmit={submit}
+              loginTo={{ from: location.pathname }} />
+          </Card>
+        </aside>
+      </div>
+
+      <BookingConfirmModal booking={confirmed} room={room} onClose={() => setConfirmed(null)} />
+    </PageTransition>
+  );
+}

@@ -1,92 +1,55 @@
+// Booking-UI view of room availability. Thin layer over the central service in roomAvailability.js, so the Room Explorer,
+// room details, calendars, dashboards, analytics and booking validation all share one calculation.
+// `ctx` is the availability context from useBookings(): { bookings, academic }. A bare bookings array also works.
 import { HOURS, hourLabel, stampH } from './time.js';
+import { checkRoomAvailability, reservationsFor, SUGGESTION } from './roomAvailability.js';
 
-const ACTIVE = ['pending', 'approved'];
-
-function hashStr(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-function rng(seed) {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// Deterministic "background" occupancy (timetabled classes, other users) so rooms look lived-in.
-const bgCache = new Map();
-export function backgroundBlocks(room, date) {
-  const key = `${room.id}|${date}`;
-  if (bgCache.has(key)) return bgCache.get(key);
-  const r = rng(hashStr(key));
-  const last = HOURS[HOURS.length - 1] + 1;
-  const blocks = [];
-  let h = HOURS[0];
-  while (h < last) {
-    if (r() < room.busy) {
-      const end = Math.min(h + 1 + Math.floor(r() * 3), last);
-      blocks.push({ start: h, end, source: 'bg' });
-      h = end + (r() < 0.5 ? 0 : 1);
-    } else h++;
-  }
-  bgCache.set(key, blocks);
-  return blocks;
-}
-
-export function busyBlocks(room, date, bookings, userId) {
-  const own = bookings
-    .filter((b) => b.roomId === room.id && b.date === date && ACTIVE.includes(b.status))
-    .map((b) => ({
-      start: parseInt(b.start, 10),
-      end: parseInt(b.end, 10),
-      source: 'booking',
-      mine: b.userId === userId,
-      booking: b,
-    }));
-  return [...backgroundBlocks(room, date), ...own];
-}
+export { backgroundBlocks } from './roomAvailability.js';
 
 // state: 'free' | 'busy' | 'mine' | 'past' | 'closed'
-export function daySlots(room, date, bookings, userId, now) {
+// kind (when not free): 'academic' | 'booking' | 'demo'; `reservation` holds the details of what occupies the slot.
+export function daySlots(room, date, ctx, userId, now) {
   // maintenance / unavailable rooms cannot be booked at all
   if (room.status && room.status !== 'available') return HOURS.map((hour) => ({ hour, state: 'closed' }));
-  const blocks = busyBlocks(room, date, bookings, userId);
+  const list = reservationsFor(room.id, date, ctx, { room, userId, includeDemoTimetable: true });
   return HOURS.map((hour) => {
     if (stampH(date, hour) <= now) return { hour, state: 'past' };
-    const inBlock = (b) => hour >= b.start && hour < b.end;
-    // real bookings take precedence over the background timetable so "mine" shows correctly
-    const blk = blocks.find((b) => b.source === 'booking' && inBlock(b)) ?? blocks.find(inBlock);
-    return { hour, state: blk ? (blk.mine ? 'mine' : 'busy') : 'free', booking: blk?.booking };
+    const from = hour * 60;
+    const hits = list.filter((r) => r.startMin < from + 60 && from < r.endMin); // real minute overlap with the hour cell
+    // classes first, then real bookings (so "mine" shows correctly), then the demo timetable
+    const hit = hits.find((r) => r.kind === 'academic') ?? hits.find((r) => r.kind === 'booking') ?? hits[0];
+    if (!hit) return { hour, state: 'free' };
+    return {
+      hour, state: hit.kind === 'booking' && hit.mine ? 'mine' : 'busy', kind: hit.kind, label: hit.label,
+      reservation: hit, booking: hit.booking,
+    };
   });
 }
 
-export const freeHours = (room, date, bookings, userId, now) =>
-  daySlots(room, date, bookings, userId, now).filter((s) => s.state === 'free').map((s) => s.hour);
+export const freeHours = (room, date, ctx, userId, now) =>
+  daySlots(room, date, ctx, userId, now).filter((s) => s.state === 'free').map((s) => s.hour);
 
-// reason: 'closed' | 'past' | 'busy'
-export function rangeCheck(room, date, s, e, bookings, userId, now) {
+// Whole-hour range check used by booking forms. reason: 'maintenance' | 'offline' | 'closed' | 'past' | 'class' | 'busy'
+export function rangeCheck(room, date, s, e, ctx, userId, now) {
   if (room.status === 'maintenance') return { free: false, reason: 'maintenance' };
   if (room.status === 'unavailable') return { free: false, reason: 'offline' };
-  const slots = daySlots(room, date, bookings, userId, now);
   for (let h = s; h < e; h++) {
-    const slot = slots.find((x) => x.hour === h);
-    if (!slot) return { free: false, conflictHour: h, reason: 'closed' };
-    if (slot.state === 'past') return { free: false, conflictHour: h, reason: 'past' };
-    if (slot.state !== 'free') return { free: false, conflictHour: h, reason: 'busy' };
+    if (!HOURS.includes(h)) return { free: false, conflictHour: h, reason: 'closed' };
+    if (stampH(date, h) <= now) return { free: false, conflictHour: h, reason: 'past' };
   }
-  return { free: true };
+  const res = checkRoomAvailability({ room, date, startMin: s * 60, endMin: e * 60 }, ctx, { userId, includeDemoTimetable: true, checkRoomStatus: false });
+  if (res.available) return { free: true };
+  const c = res.conflict;
+  return {
+    free: false, reason: res.reason === 'class' ? 'class' : 'busy', conflict: c, message: res.message, suggestion: res.suggestion,
+    conflictHour: Math.max(s, Math.floor(c.startMin / 60)), label: c.label,
+  };
 }
 
 export const conflictMessage = (r) =>
-  r.reason === 'maintenance'
+  r.reason === 'class'
+    ? `${r.message} ${r.suggestion || SUGGESTION}`
+    : r.reason === 'maintenance'
     ? 'This room is under maintenance and cannot be booked.'
     : r.reason === 'offline'
     ? 'This room is currently unavailable for booking.'

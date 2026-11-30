@@ -35,6 +35,38 @@ The login page has one-click demo buttons. Registration works too (email verific
    settings (including lockdown mode), printable **door QR codes** (Manage Rooms) and the **Security Center** with live threat monitoring.
 5. **Reset**: Admin > Settings > Reset all demo data (or clear localStorage keys starting with `campusspace.`).
 
+
+## Academic Scheduling
+
+Official class timetables, separate from regular room bookings (stored under `campusspace.academic.v1`).
+
+- **Admin > Academic Scheduling** (`/admin/academic`): *Schedules* (recurring weekly classes with search, filters, sorting and
+  grouping by teacher/course/room/batch/section/semester), *Class Occurrences* (cancel, change room, reschedule or assign a
+  substitute for one class) and *Semesters* (dates, status, holidays).
+- **Teacher > My Academic Schedule** (`/dashboard/academic`): today's classes, upcoming, weekly timetable and previous classes.
+  Teachers can cancel only their own upcoming classes, before they start, with a required reason.
+- Scheduled classes block their rooms in the room calendars. Schedules are checked for room, teacher, batch/section,
+  regular-booking and maintenance conflicts using real time-overlap logic.
+- Editing a schedule: update the whole schedule (upcoming classes only) or only from a chosen date (the schedule is split;
+  past classes are never rewritten). Cancelled and completed classes are never deleted.
+- Demo teacher login: `teacher@presidency.edu.bd` / `Teacher@123` (has a seeded timetable).
+
+### Academic classes and room bookings (integration)
+
+One availability service (`src/utils/roomAvailability.js`) decides whether a room is free; the Room Explorer, room details,
+weekly calendar, dashboards, analytics, booking validation, booking approval and academic scheduling all use it.
+
+- A room is reserved by: a scheduled/rescheduled class occurrence (using its *effective* room, date and time), a pending or approved
+  booking, and nothing else. Cancelled, completed and inactive classes release the room; moving a class releases the old room/time
+  and reserves the new one. Maintenance/unavailable rooms are blocked for both bookings and classes.
+- Overlap is real minute-interval overlap (`start < otherEnd && otherStart < end`): a 10:00-11:30 class leaves 11:30 onwards free.
+  Regular bookings are still whole hours, so the 11:00-12:00 slot is blocked and 12:00-13:00 is free.
+- Admin approval re-checks availability at that moment; creating/changing a schedule, rescheduling and changing a room are validated
+  against all bookings and classes inside the data operations (not only in the forms).
+- Classes never use QR check-in and are never auto-cancelled: the no-show sweep only reads regular bookings.
+- Tests: `npm run test:availability` (no dependencies). Provider/page tests live in `tests/integration` and need temporary tooling:
+  `npm install --no-save vitest@2 jsdom @testing-library/react@16 && npx vitest run --environment jsdom tests/integration`.
+
 ## Stack
 
 React 18 + Vite (JavaScript/JSX), Tailwind CSS 3, React Router DOM 6, Framer Motion, Lucide React,
@@ -47,7 +79,7 @@ src/
   components/   reusable UI (ui/, auth/, rooms/, bookings/, qr/, dashboard/, admin/, security/, home/)
   pages/        public pages, dashboard/ (student) and admin/
   layouts/      MainLayout, Shell, DashboardLayout, AdminLayout
-  context/      App, Audit, Settings, Auth, Room, Booking (localStorage-backed)
+  context/      App, Audit, Settings, Auth, Room, Academic, Booking (localStorage-backed)
   data/         mock rooms, users, bookings, security telemetry
   utils/        availability engine, booking rules, analytics, QR, validators
 ```
