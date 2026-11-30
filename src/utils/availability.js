@@ -80,13 +80,16 @@ export function rangeCheck(room, date, s, e, bookings, userId, now) {
     const slot = slots.find((x) => x.hour === h);
     if (!slot) return { free: false, conflictHour: h, reason: 'closed' };
     if (slot.state === 'past') return { free: false, conflictHour: h, reason: 'past' };
+    if (slot.booking?.kind === 'academic') return { free: false, conflictHour: h, reason: 'class', label: slot.booking.label };
     if (slot.state !== 'free') return { free: false, conflictHour: h, reason: 'busy' };
   }
   return { free: true };
 }
 
 export const conflictMessage = (r) =>
-  r.reason === 'maintenance'
+  r.reason === 'class'
+    ? `Conflict: a scheduled class (${r.label}) uses this room at ${hourLabel(r.conflictHour)}.`
+    : r.reason === 'maintenance'
     ? 'This room is under maintenance and cannot be booked.'
     : r.reason === 'offline'
     ? 'This room is currently unavailable for booking.'
