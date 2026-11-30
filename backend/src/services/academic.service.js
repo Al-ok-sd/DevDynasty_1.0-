@@ -23,7 +23,7 @@ import {
   sweepCompleted,
   updateSchedule,
   updateSemester,
-} from '../../../src/utils/academicOps.js';
+} from '../../../frontend/src/utils/academicOps.js';
 import {
   ACTIVE_OCC,
   effective,
@@ -31,8 +31,8 @@ import {
   occStart,
   scheduleLive,
   toMin,
-} from '../../../src/utils/academic.js';
-import { classesOn, overlaps } from '../../../src/utils/roomAvailability.js';
+} from '../../../frontend/src/utils/academic.js';
+import { classesOn, overlaps } from '../../../frontend/src/utils/roomAvailability.js';
 
 const STORE_KEY = 'main';
 const RESERVATION_LOCK = 'room-reservations';

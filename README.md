@@ -32,17 +32,18 @@ The API health check is `http://localhost:5000/api/health`. In development, new 
 In a second terminal, from the project root:
 
 ```powershell
+cd frontend
 npm install
 npm run dev
 ```
 
-In development, the client defaults to `http://localhost:5000/api`. Production builds default to the same-origin `/api` path (configure the web server to proxy it to the backend). To use a separately hosted API, set `VITE_API_URL` in the root `.env` file, for example:
+In development, the client defaults to `http://localhost:5000/api`. Production builds default to the same-origin `/api` path (configure the web server to proxy it to the backend). To use a separately hosted API, set `VITE_API_URL` in `frontend/.env`, for example:
 
 ```env
 VITE_API_URL=http://localhost:5000/api
 ```
 
-Build for deployment with `npm run build`.
+Build for deployment with `npm run build` from `frontend/`. For Vercel, set the project Root Directory to `frontend` and configure `VITE_API_URL` for the deployed API.
 
 ## Core workflows
 
@@ -62,9 +63,10 @@ Academic schedules are stored by the API and checked against room bookings. The 
 ## Validation
 
 ```powershell
+cd frontend
 npm run test:availability
 npm run build
-cd backend
+cd ..\backend
 npm run audit:routes
 npm run test:unit
 ```

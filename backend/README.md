@@ -60,6 +60,8 @@ tests/ unit/ integration/ helpers/ run.js
 scripts/audit-routes.mjs
 ```
 
+Academic scheduling services reuse framework-independent rules from the sibling `frontend/src/utils/` directory.
+
 ## Configuration reference (`.env`)
 Everything is optional unless marked **required**; defaults in parentheses. The server validates the configuration at startup and tells you what is wrong.
 
