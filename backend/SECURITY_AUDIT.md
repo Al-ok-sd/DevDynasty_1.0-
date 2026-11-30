@@ -7,7 +7,7 @@ The integration suite still requires a dedicated disposable MongoDB test databas
 | Check | Status |
 |---|---|
 | Syntax check of every `.js` / `.mjs` file (`src`, `tests`, `scripts`) | **Executed — passed** |
-| Unit tests (`npm run test:unit`): time slots, booking rules, room-QR identity and check-in window logic | **Executed — passed (17/17)** |
+| Unit tests (`npm run test:unit`): database readiness, time slots, booking rules, room-QR identity and check-in window logic | **Executed — passed (19/19)** |
 | Route audit (`npm run audit:routes`): 43 routes, every handler/validator/middleware imported **and** exported, no `/:id` shadowing, every route documented, nothing documented that doesn't exist | **Executed — passed** |
 | Campus time-zone logic (`TIMEZONE`): Asia/Dhaka = +06:00, other fixed zones, daylight-saving zones refused, invalid names reported — tested in isolation | **Executed — passed** |
 | Load check: all 68 modules imported with stubbed dependencies (catches load-time errors such as use-before-define) | **Executed — passed** (stubs cannot validate real library behaviour) |

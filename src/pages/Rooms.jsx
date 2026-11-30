@@ -114,7 +114,7 @@ export default function Rooms() {
       <SectionHeading
         as="h1"
         title="EXPLORE ROOMS"
-        subtitle="Filter by type, size, building and time. Availability updates the moment a booking is made."
+        subtitle="Filter by room details and time. The server rechecks availability when you submit a booking."
       />
 
       <Card variant="glass" className="mt-10">

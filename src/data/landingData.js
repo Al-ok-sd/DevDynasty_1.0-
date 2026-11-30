@@ -7,8 +7,8 @@ export const FEATURES = [
     icon: ShieldCheck,
   },
   {
-    title: 'Real-Time Availability',
-    text: 'Availability is checked by the server and validated again when a booking is submitted.',
+    title: 'Server-Verified Availability',
+    text: 'Availability comes from the API and is checked again before each reservation is submitted.',
     icon: Radio,
   },
   {

@@ -38,7 +38,11 @@ describe('health and unknown routes', () => {
   it('GET /health is public and uses the standard shape', async () => {
     const res = await t.api('GET', '/health');
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body, { success: true, message: 'CampusSpace API is operational' });
+    assert.deepEqual(res.body, {
+      success: true,
+      message: 'CampusSpace API is operational',
+      data: { database: 'connected' },
+    });
   });
 
   it('unknown routes return a JSON 404 in the standard error shape', async () => {

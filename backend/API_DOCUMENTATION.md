@@ -172,9 +172,14 @@ Limits are per IP unless stated. Raise the IP-based ones (`RATE_LIMIT_*` in `.en
 ## Health
 
 ### GET /api/health
-**Auth:** none · **Success `200`:**
+**Auth:** none · Returns `200` only when MongoDB is connected; returns `503` while the database is unavailable.
+**Success `200`:**
 ```json
-{ "success": true, "message": "CampusSpace API is operational" }
+{ "success": true, "message": "CampusSpace API is operational", "data": { "database": "connected" } }
+```
+**Unavailable `503`:**
+```json
+{ "success": false, "message": "CampusSpace API is unavailable", "data": { "database": "disconnected" } }
 ```
 
 ---

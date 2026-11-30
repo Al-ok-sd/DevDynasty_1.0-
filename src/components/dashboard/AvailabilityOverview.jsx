@@ -42,7 +42,7 @@ export default function AvailabilityOverview() {
           <PieChart>
             <Pie data={pie} dataKey="value" innerRadius={56} outerRadius={78} paddingAngle={3} stroke="none" startAngle={90} endAngle={-270}>
               {pie.map((p) => (
-                <Cell key={p.name} fill={p.fill} fillOpacity={p.name === 'Occupied' ? 0.55 : 1} />
+                <Cell key={p.name} fill={p.fill} fillOpacity={p.name === 'Not bookable' ? 0.55 : 1} />
               ))}
             </Pie>
             <Tooltip content={<ChartTooltip unit=" rooms" />} />
