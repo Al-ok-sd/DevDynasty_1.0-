@@ -4,8 +4,6 @@ import { useRooms } from './RoomContext.jsx';
 import { useAudit } from './AuditContext.jsx';
 import { buildAcademicSeed } from '../data/academicSeed.js';
 import * as ops from '../utils/academicOps.js';
-import { ACTIVE_OCC, effective, maps, scheduleLive, toMin } from '../utils/academic.js';
-import { pad } from '../utils/time.js';
 
 // Academic scheduling state (frontend simulation, localStorage). Kept separate from regular bookings.
 // Shape (easy to map to MongoDB collections later):
@@ -73,6 +71,24 @@ export function AcademicProvider({ children }) {
     }
   }, [store]);
 
+  // Another tab changed the timetable: adopt it (validated) so availability never uses stale classes.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== KEY || !e.newValue) return;
+      try {
+        const res = ops.sanitizeStore(JSON.parse(e.newValue));
+        if (res.ok) {
+          storeRef.current = res.store;
+          setStore(res.store);
+        }
+      } catch {
+        /* ignore corrupted data */
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   // Persist "completed" for classes that have ended.
   useEffect(() => {
     const next = ops.sweepCompleted(storeRef.current, now);
@@ -134,25 +150,12 @@ export function AcademicProvider({ children }) {
     setStore(s);
   }, []);
 
-  // Live classes expressed like bookings, so the room availability engine blocks those slots.
-  const occurrenceBlocks = useMemo(() => {
-    const { sch, sem } = maps(store);
-    return store.occurrences
-      .filter((o) => ACTIVE_OCC.includes(o.status) && scheduleLive(sch.get(o.scheduleId), sem))
-      .map((o) => {
-        const e = effective(o);
-        return {
-          id: o.id, kind: 'academic', roomId: e.roomId, date: e.date, userId: 'academic', status: 'approved',
-          start: `${pad(Math.floor(toMin(e.startTime) / 60))}:00`,
-          end: `${pad(Math.ceil(toMin(e.endTime) / 60))}:00`,
-          label: `${o.courseCode}, Batch ${o.batch}-${o.section}`,
-        };
-      });
-  }, [store]);
+  // Always the latest store, even from a stale closure (used to revalidate availability right before booking actions).
+  const getStore = useCallback(() => storeRef.current, []);
 
   const value = useMemo(
-    () => ({ store, now, semesters: store.semesters, schedules: store.schedules, occurrences: store.occurrences, occurrenceBlocks, actions, setBookingsSnapshot, resetAcademic }),
-    [store, now, occurrenceBlocks, actions, setBookingsSnapshot, resetAcademic]
+    () => ({ store, now, semesters: store.semesters, schedules: store.schedules, occurrences: store.occurrences, getStore, actions, setBookingsSnapshot, resetAcademic }),
+    [store, now, getStore, actions, setBookingsSnapshot, resetAcademic]
   );
   return <AcademicContext.Provider value={value}>{children}</AcademicContext.Provider>;
 }

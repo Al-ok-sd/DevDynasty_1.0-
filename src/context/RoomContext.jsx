@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ROOMS } from '../data/rooms.js';
 
 // Rooms are editable by admins and persisted in localStorage.
@@ -20,6 +20,8 @@ function load() {
 
 export function RoomProvider({ children }) {
   const [rooms, setRooms] = useState(load);
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
 
   useEffect(() => {
     try {
@@ -29,6 +31,22 @@ export function RoomProvider({ children }) {
     }
   }, [rooms]);
 
+  // Other tabs may change room status (maintenance etc.); pick it up so availability checks never use stale rooms.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== KEY || !e.newValue) return;
+      try {
+        const next = JSON.parse(e.newValue);
+        if (Array.isArray(next)) setRooms(next);
+      } catch {
+        /* ignore corrupted data */
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const getRooms = useCallback(() => roomsRef.current, []); // always the latest rooms, even from a stale closure
   const getRoom = useCallback((id) => rooms.find((r) => r.id === id), [rooms]);
   const roomName = useCallback((id) => rooms.find((r) => r.id === id)?.name ?? id, [rooms]);
   const buildings = useMemo(() => [...new Set(rooms.map((r) => r.building))].sort(), [rooms]);
@@ -48,8 +66,8 @@ export function RoomProvider({ children }) {
   const resetRooms = useCallback(() => setRooms(seedRooms()), []);
 
   const value = useMemo(
-    () => ({ rooms, getRoom, roomName, buildings, addRoom, updateRoom, deleteRoom, resetRooms }),
-    [rooms, getRoom, roomName, buildings, addRoom, updateRoom, deleteRoom, resetRooms]
+    () => ({ rooms, getRooms, getRoom, roomName, buildings, addRoom, updateRoom, deleteRoom, resetRooms }),
+    [rooms, getRooms, getRoom, roomName, buildings, addRoom, updateRoom, deleteRoom, resetRooms]
   );
   return <RoomContext.Provider value={value}>{children}</RoomContext.Provider>;
 }

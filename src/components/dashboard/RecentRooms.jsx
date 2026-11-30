@@ -14,7 +14,7 @@ const ICONS = { lab: Monitor, study: BookOpen, seminar: Presentation, meeting: U
 
 export default function RecentRooms() {
   const { user } = useAuth();
-  const { myBookings, bookings, now } = useBookings();
+  const { myBookings, availability, now } = useBookings();
   const { getRoom } = useRooms();
   const items = recentRooms(myBookings, now, getRoom);
 
@@ -24,7 +24,7 @@ export default function RecentRooms() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {items.map(({ room, times, last }, i) => {
             const Icon = ICONS[room.type] ?? Building;
-            const free = freeHours(room, toISO(now), bookings, user?.id, now).length;
+            const free = freeHours(room, toISO(now), availability, user?.id, now).length;
             return (
               <motion.div key={room.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 + i * 0.07 }}>
                 <Card variant="glass" hover className="flex h-full flex-col !p-4">

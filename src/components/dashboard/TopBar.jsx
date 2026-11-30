@@ -12,6 +12,7 @@ export const DASH_TITLES = {
   '/dashboard/history': 'BOOKING HISTORY',
   '/dashboard/qr': 'ROOM CHECK-IN',
   '/dashboard/profile': 'PROFILE',
+  '/dashboard/academic': 'MY ACADEMIC SCHEDULE',
 };
 
 function Clock() {

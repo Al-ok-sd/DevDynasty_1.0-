@@ -17,6 +17,8 @@ const deny = (code, message, extra = {}) => ({ ok: false, code, message, ...extr
 
 export function evaluateCheckIn({ roomId, bookingId, userId, bookings, now, getRoom }) {
   const id = bookingId.trim().toUpperCase();
+  // Academic classes are official timetable entries: they never use QR check-in and are never released for a missing check-in.
+  if (id.startsWith('OCC-')) return deny('academic', 'Academic classes do not use QR check-in. They stay reserved until an administrator or the teacher cancels them.');
   const b = bookings.find((x) => x.id.toUpperCase() === id);
   if (!b) return deny('not_found', 'No booking found with that ID. Check your confirmation and try again.');
   if (b.userId !== userId) return deny('not_yours', 'This booking ID is not linked to your account.');
