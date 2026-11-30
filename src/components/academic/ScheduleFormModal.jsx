@@ -16,7 +16,7 @@ const blank = (sem) => ({
 });
 
 function Form({ mode, schedule, onClose }) {
-  const { store, semesters, actions } = useAcademic();
+  const { store, semesters, actions, now } = useAcademic();
   const { rooms } = useRooms();
   const { directory } = useAuth();
   const { addToast } = useApp();
@@ -28,9 +28,10 @@ function Form({ mode, schedule, onClose }) {
     startDate: schedule.startDate, endDate: schedule.endDate, notes: schedule.notes ?? '',
   } : blank(defaultSem)));
   const [scope, setScope] = useState('all');
-  const [from, setFrom] = useState(() => toISO(addDays(new Date(), 1)));
+  const [from, setFrom] = useState(() => toISO(addDays(now, 1)));
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const teachers = directory.filter((u) => u.role === 'teacher' && (u.status === 'active' || u.id === schedule?.teacherId));
   const teacher = directory.find((u) => u.id === f.teacherId);
@@ -52,18 +53,23 @@ function Form({ mode, schedule, onClose }) {
   preview.errors.forEach((e) => { if (!fe[e.field]) fe[e.field] = e.message; });
   const show = (k) => (submitted ? fe[k] : undefined);
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setSubmitted(true);
     if (!preview.ok) return;
-    const res = mode === 'add' ? actions.createSchedule(f) : actions.updateSchedule({ id: schedule.id, input: f, scope, fromDate: from });
-    if (!res.ok) return setServerError(res.error);
-    addToast({
-      title: mode === 'add' ? 'Schedule created' : 'Schedule updated',
-      message: mode === 'add' ? `${res.created} classes generated for ${f.courseCode}.` : res.scope === 'future' ? 'Future classes were updated. Earlier classes are unchanged.' : 'Upcoming classes were updated. Past classes are preserved.',
-      tone: 'success',
-    });
-    onClose();
+    setSaving(true);
+    try {
+      const res = mode === 'add' ? await actions.createSchedule(f) : await actions.updateSchedule({ id: schedule.id, input: f, scope, fromDate: from });
+      if (!res.ok) return setServerError(res.error);
+      addToast({
+        title: mode === 'add' ? 'Schedule created' : 'Schedule updated',
+        message: mode === 'add' ? `${res.created} classes generated for ${f.courseCode}.` : res.scope === 'future' ? 'Future classes were updated. Earlier classes are unchanged.' : 'Upcoming classes were updated. Past classes are preserved.',
+        tone: 'success',
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const roomOpts = [{ value: '', label: 'Select room' }, ...rooms.map((r) => ({ value: r.id, label: `${r.name} (${r.id})${r.status !== 'available' ? ` - ${r.status}` : ''}` }))];
@@ -85,7 +91,7 @@ function Form({ mode, schedule, onClose }) {
               <p className="mt-1 text-xs">{text}</p>
             </button>
           ))}
-          {scope === 'future' && <Input className="sm:col-span-2" label="Changes take effect from" type="date" min={toISO(new Date())} value={from} onChange={(e) => setFrom(e.target.value)} />}
+          {scope === 'future' && <Input className="sm:col-span-2" label="Changes take effect from" type="date" min={toISO(now)} value={from} onChange={(e) => setFrom(e.target.value)} />}
           <p className="text-xs sm:col-span-2">To change a single class (room, time, substitute teacher or cancellation), use the Class Occurrences tab.</p>
         </div>
       )}
@@ -134,10 +140,10 @@ function Form({ mode, schedule, onClose }) {
       <FormAlert>{serverError}</FormAlert>
 
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
-        <Button type="submit" className="flex-1" disabled={submitted && !preview.ok}>
-          {mode === 'add' ? 'CREATE SCHEDULE' : scope === 'all' ? 'SAVE ENTIRE SCHEDULE' : 'SAVE FUTURE CHANGES'}
+        <Button type="submit" className="flex-1" disabled={saving || (submitted && !preview.ok)}>
+          {saving ? 'SAVING...' : mode === 'add' ? 'CREATE SCHEDULE' : scope === 'all' ? 'SAVE ENTIRE SCHEDULE' : 'SAVE FUTURE CHANGES'}
         </Button>
-        <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>CANCEL</Button>
+        <Button type="button" variant="secondary" className="flex-1" onClick={onClose} disabled={saving}>CANCEL</Button>
       </div>
     </form>
   );

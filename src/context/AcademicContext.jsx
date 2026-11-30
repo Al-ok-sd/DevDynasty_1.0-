@@ -1,162 +1,179 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import * as academicApi from '../api/academic.js';
+import { ApiError } from '../api/client.js';
 import { useAuth } from './AuthContext.jsx';
 import { useRooms } from './RoomContext.jsx';
-import { useAudit } from './AuditContext.jsx';
-import { buildAcademicSeed } from '../data/academicSeed.js';
+import { useApp } from './AppContext.jsx';
 import * as ops from '../utils/academicOps.js';
 
-// Academic scheduling state (frontend simulation, localStorage). Kept separate from regular bookings.
-// Shape (easy to map to MongoDB collections later):
-//   semesters[]   { id, name, academicYear, startDate, endDate, status, holidays[{date,name}] }
-//   schedules[]   recurring weekly class definitions (days[], times, room, teacher, batch, section, status, history[])
-//   occurrences[] one class on one date, id = OCC-<scheduleId>-<yyyymmdd> (so generation never duplicates)
-const KEY = 'campusspace.academic.v1';
+const EMPTY_STORE = { version: 1, semesters: [], schedules: [], occurrences: [] };
 const AcademicContext = createContext(null);
-
-function load() {
-  let raw = null;
-  try {
-    raw = localStorage.getItem(KEY);
-  } catch {
-    /* storage unavailable */
-  }
-  if (raw) {
-    let parsed = null;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      parsed = null;
-    }
-    const res = ops.sanitizeStore(parsed);
-    if (res.ok) return res.store;
-    try {
-      localStorage.setItem(`${KEY}.corrupt`, raw); // keep the unreadable data instead of destroying it
-    } catch {
-      /* ignore */
-    }
-  }
-  return buildAcademicSeed();
-}
 
 export function AcademicProvider({ children }) {
   const { user, directory } = useAuth();
   const { rooms } = useRooms();
-  const { log } = useAudit();
+  const { addToast } = useApp();
+  const [store, setStore] = useState(EMPTY_STORE);
+  const [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
-  const [store, setStore] = useState(() => {
-    const t = new Date();
-    return ops.reconcileOccurrences(ops.sweepCompleted(load(), t), t);
-  });
 
   const storeRef = useRef(store);
-  storeRef.current = store;
+  const revisionRef = useRef(revision);
   const userRef = useRef(user);
-  userRef.current = user;
   const usersRef = useRef(directory);
-  usersRef.current = directory;
   const roomsRef = useRef(rooms);
+  const clockAnchorRef = useRef(null);
+  storeRef.current = store;
+  revisionRef.current = revision;
+  userRef.current = user;
+  usersRef.current = directory;
   roomsRef.current = rooms;
-  const bookingsRef = useRef([]);
 
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60000);
-    return () => clearInterval(t);
+  const applySnapshot = useCallback((snapshot) => {
+    const parsed = ops.sanitizeStore(snapshot.store);
+    if (!parsed.ok) throw new Error('The API returned invalid academic scheduling data.');
+
+    const [date, time] = snapshot.campusNow.split('T');
+    const wallClock = new Date(`${date}T${time}`);
+    if (Number.isNaN(wallClock.getTime())) throw new Error('The API returned an invalid campus time.');
+
+    storeRef.current = parsed.store;
+    revisionRef.current = snapshot.revision;
+    clockAnchorRef.current = { wallTime: wallClock.getTime(), receivedAt: Date.now() };
+    setStore(parsed.store);
+    setRevision(snapshot.revision);
+    setNow(wallClock);
+    setError('');
   }, []);
 
-  useEffect(() => {
+  const refreshAcademic = useCallback(async () => {
+    if (!userRef.current) {
+      storeRef.current = EMPTY_STORE;
+      setStore(EMPTY_STORE);
+      setRevision(0);
+      setError('');
+      setLoading(false);
+      return { ok: true, store: EMPTY_STORE };
+    }
+
     try {
-      localStorage.setItem(KEY, JSON.stringify(store));
-    } catch {
-      /* ignore */
+      const snapshot = await academicApi.getAcademicSnapshot();
+      applySnapshot(snapshot);
+      return { ok: true, store: snapshot.store };
+    } catch (requestError) {
+      setError(requestError.message);
+      return { ok: false, error: requestError.message };
     }
-  }, [store]);
+  }, [applySnapshot]);
 
-  // Another tab changed the timetable: adopt it (validated) so availability never uses stale classes.
   useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key !== KEY || !e.newValue) return;
-      try {
-        const res = ops.sanitizeStore(JSON.parse(e.newValue));
-        if (res.ok) {
-          storeRef.current = res.store;
-          setStore(res.store);
-        }
-      } catch {
-        /* ignore corrupted data */
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    let active = true;
+    if (!user) {
+      storeRef.current = EMPTY_STORE;
+      setStore(EMPTY_STORE);
+      setRevision(0);
+      setError('');
+      setLoading(false);
+      return () => { active = false; };
+    }
+
+    setLoading(true);
+    academicApi.getAcademicSnapshot()
+      .then((snapshot) => {
+        if (active) applySnapshot(snapshot);
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        setError(requestError.message);
+        addToast({ title: 'Could not load academic schedules', message: requestError.message, tone: 'danger', duration: 8000 });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [user?.id, user?.role, addToast, applySnapshot]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const anchor = clockAnchorRef.current;
+      if (anchor) setNow(new Date(anchor.wallTime + Date.now() - anchor.receivedAt));
+    }, 30000);
+    return () => clearInterval(timer);
   }, []);
 
-  // Persist "completed" for classes that have ended.
-  useEffect(() => {
-    const next = ops.sweepCompleted(storeRef.current, now);
-    if (next !== storeRef.current) {
-      storeRef.current = next;
-      setStore(next);
-    }
-  }, [now]);
-
-  const makeEnv = () => ({
-    now: new Date(),
-    actor: userRef.current ? { id: userRef.current.id, name: userRef.current.name, role: userRef.current.role } : null,
-    bookings: bookingsRef.current,
+  const makeEnv = useCallback(() => ({
+    now,
+    actor: user ? { id: user.id, name: user.name, role: user.role } : null,
+    bookings: [],
     rooms: roomsRef.current,
     users: usersRef.current,
-  });
+  }), [now, user]);
 
-  // Runs an op against the latest store, enforcing permissions inside the op, then persists and audits it.
-  const run = useCallback((name, op, args) => {
-    const env = makeEnv();
-    const res = op(storeRef.current, args, env);
-    if (!res.ok) {
-      if (res.denied) {
-        log({ type: 'security', tag: 'unauthorized', severity: 'warning', actor: userRef.current?.email ?? 'guest', message: `Unauthorized academic action blocked: ${name} (${env.actor?.role ?? 'guest'})` });
+  const run = useCallback(async (name, args) => {
+    if (!userRef.current) return { ok: false, error: 'Sign in before changing academic schedules.' };
+    try {
+      const response = await academicApi.runAcademicAction(name, args, revisionRef.current);
+      const parsed = ops.sanitizeStore(response.store);
+      if (!parsed.ok) throw new Error('The API returned invalid academic scheduling data.');
+
+      storeRef.current = parsed.store;
+      revisionRef.current = response.revision;
+      setStore(parsed.store);
+      setRevision(response.revision);
+      const [date, time] = response.campusNow.split('T');
+      const wallClock = new Date(`${date}T${time}`);
+      if (!Number.isNaN(wallClock.getTime())) {
+        clockAnchorRef.current = { wallTime: wallClock.getTime(), receivedAt: Date.now() };
+        setNow(wallClock);
       }
-      return res;
+      const { store: _store, revision: _revision, campusNow: _campusNow, ...result } = response.result;
+      return result;
+    } catch (requestError) {
+      if (requestError.code === 'ACADEMIC_STATE_CHANGED') await refreshAcademic();
+      return {
+        ok: false,
+        error: requestError instanceof ApiError ? requestError.message : requestError.message || 'The request could not be completed.',
+        code: requestError.code,
+        fieldErrors: requestError.fieldErrors ?? {},
+      };
     }
-    storeRef.current = res.store;
-    setStore(res.store);
-    log({ type: 'academic', severity: res.severity ?? 'info', actor: userRef.current?.email ?? 'system', message: res.message ?? name });
-    return res;
-  }, [log]);
+  }, [refreshAcademic]);
 
   const actions = useMemo(() => ({
-    createSemester: (a) => run('createSemester', ops.createSemester, a),
-    updateSemester: (a) => run('updateSemester', ops.updateSemester, a),
-    setSemesterStatus: (a) => run('setSemesterStatus', ops.setSemesterStatus, a),
-    createSchedule: (a) => run('createSchedule', ops.createSchedule, a),
-    updateSchedule: (a) => run('updateSchedule', ops.updateSchedule, a),
-    setScheduleStatus: (a) => run('setScheduleStatus', ops.setScheduleStatus, a),
-    cancelSchedule: (a) => run('cancelSchedule', ops.cancelSchedule, a),
-    cancelOccurrenceByTeacher: (a) => run('cancelOccurrenceByTeacher', ops.cancelOccurrenceByTeacher, a),
-    cancelOccurrenceByAdmin: (a) => run('cancelOccurrenceByAdmin', ops.cancelOccurrenceByAdmin, a),
-    changeOccurrenceRoom: (a) => run('changeOccurrenceRoom', ops.changeOccurrenceRoom, a),
-    rescheduleOccurrence: (a) => run('rescheduleOccurrence', ops.rescheduleOccurrence, a),
-    assignSubstitute: (a) => run('assignSubstitute', ops.assignSubstitute, a),
-    // read-only previews for live form feedback
-    previewSchedule: (a) => ops.previewSchedule(storeRef.current, a, makeEnv()),
-    previewOccurrence: (a) => ops.previewOccurrenceChange(storeRef.current, a, makeEnv()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [run]);
+    createSemester: (args) => run('createSemester', args),
+    updateSemester: (args) => run('updateSemester', args),
+    setSemesterStatus: (args) => run('setSemesterStatus', args),
+    createSchedule: (args) => run('createSchedule', args),
+    updateSchedule: (args) => run('updateSchedule', args),
+    setScheduleStatus: (args) => run('setScheduleStatus', args),
+    cancelSchedule: (args) => run('cancelSchedule', args),
+    cancelOccurrenceByTeacher: (args) => run('cancelOccurrenceByTeacher', args),
+    cancelOccurrenceByAdmin: (args) => run('cancelOccurrenceByAdmin', args),
+    changeOccurrenceRoom: (args) => run('changeOccurrenceRoom', args),
+    rescheduleOccurrence: (args) => run('rescheduleOccurrence', args),
+    assignSubstitute: (args) => run('assignSubstitute', args),
+    previewSchedule: (args) => ops.previewSchedule(storeRef.current, args, makeEnv()),
+    previewOccurrence: (args) => ops.previewOccurrenceChange(storeRef.current, args, makeEnv()),
+  }), [run, makeEnv]);
 
-  const setBookingsSnapshot = useCallback((b) => {
-    bookingsRef.current = b;
-  }, []);
-  const resetAcademic = useCallback(() => {
-    const s = buildAcademicSeed();
-    storeRef.current = s;
-    setStore(s);
-  }, []);
-
-  // Always the latest store, even from a stale closure (used to revalidate availability right before booking actions).
   const getStore = useCallback(() => storeRef.current, []);
+  const value = useMemo(() => ({
+    store,
+    revision,
+    loading,
+    error,
+    now,
+    semesters: store.semesters,
+    schedules: store.schedules,
+    occurrences: store.occurrences,
+    getStore,
+    refreshAcademic,
+    actions,
+  }), [store, revision, loading, error, now, getStore, refreshAcademic, actions]);
 
-  const value = useMemo(
-    () => ({ store, now, semesters: store.semesters, schedules: store.schedules, occurrences: store.occurrences, getStore, actions, setBookingsSnapshot, resetAcademic }),
-    [store, now, getStore, actions, setBookingsSnapshot, resetAcademic]
-  );
   return <AcademicContext.Provider value={value}>{children}</AcademicContext.Provider>;
 }
 

@@ -1,9 +1,9 @@
 # CampusSpace API Documentation
 
-Backend for the Presidency University room-booking platform. This document describes **every** endpoint (43), with authentication, request, response and error details. It is checked automatically against the real route files by `npm run audit:routes`.
+Backend for the Presidency University room-booking platform. This document describes **every** endpoint (45), with authentication, request, response and error details. It is checked automatically against the real route files by `npm run audit:routes`.
 
 - [Conventions](#conventions) · [Common errors](#common-errors) · [Rate limits](#rate-limits) · [Data objects](#data-objects)
-- [Health](#health) · [Authentication](#authentication-endpoints) · [Rooms](#room-endpoints) · [Bookings](#booking-endpoints) · [QR check-in](#qr-check-in-endpoints) · [Admin](#admin-endpoints)
+- [Health](#health) · [Authentication](#authentication-endpoints) · [Rooms](#room-endpoints) · [Bookings](#booking-endpoints) · [Academic scheduling](#academic-scheduling-endpoints) · [QR check-in](#qr-check-in-endpoints) · [Admin](#admin-endpoints)
 
 ## Endpoint index
 
@@ -52,6 +52,8 @@ Backend for the Presidency University room-booking platform. This document descr
 | 41 | POST | `/api/admin/rooms/:roomId/regenerate-qr` | admin | Replace a room's QR code |
 | 42 | GET | `/api/admin/rooms/:roomId/qr` | admin | Get a room's QR code (for printing) |
 | 43 | PATCH | `/api/admin/rooms/:roomId/qr/status` | admin | Activate/deactivate a room's QR code |
+| 44 | GET | `/api/academic` | signed-in user | Current campus academic timetable |
+| 45 | POST | `/api/academic/actions/:action` | signed-in user | Create or update academic scheduling data |
 
 ---
 
@@ -207,9 +209,9 @@ Unknown fields (e.g. `isActive`) are ignored.
 **Success `201`**
 ```json
 { "success": true, "message": "Account created. A verification code has been sent to your email.",
-  "data": { "user": { "id": "…", "role": "student", "isEmailVerified": false, "…": "…" }, "emailSent": true } }
+  "data": { "user": { "id": "…", "role": "student", "isEmailVerified": false, "…": "…" }, "emailSent": true, "emailVerificationRequired": true } }
 ```
-If the email could not be sent the account still exists: `emailSent` is `false`; use *resend OTP*.
+In `NODE_ENV=development`, account creation skips email verification: the user is immediately verified, `emailVerificationRequired` and `emailSent` are `false`, and the user may sign in. In test and production environments, verification remains required. If the email could not be sent the account still exists: `emailSent` is `false`; use *resend OTP*.
 
 **Errors:** `400 VALIDATION_ERROR` · `403 FORBIDDEN` (non-admin asked for a privileged role) · `409 EMAIL_TAKEN` · `409 STUDENT_ID_TAKEN` · `429`.
 
@@ -292,7 +294,7 @@ Room catalogue and availability reads are public so visitors can browse before s
 **Errors:** `400` (invalid ID) · `404 ROOM_NOT_FOUND`.
 
 ### GET /api/rooms/:id/availability
-**Auth:** any user. Pending **and** approved bookings block time; other statuses do not. Maintenance and inactive rooms are never bookable.
+**Auth:** any user. Pending/approved bookings and active academic classes block time. Maintenance and inactive rooms are never bookable.
 
 | Query | Rules |
 |---|---|
@@ -308,12 +310,13 @@ Room catalogue and availability reads are public so visitors can browse before s
   "bookingPolicy": { "slotMinutes": 30, "maxDurationMinutes": 240, "maxAdvanceDays": 30 },
   "isBookable": true, "reason": null,
   "availableSlots": [ { "startTime": "08:00", "endTime": "10:00" }, { "startTime": "12:00", "endTime": "20:00" } ],
-  "occupiedSlots": [ { "startTime": "10:00", "endTime": "12:00", "status": "approved" } ],
+  "occupiedSlots": [ { "startTime": "10:00", "endTime": "12:00", "status": "approved", "kind": "booking" },
+                     { "startTime": "13:00", "endTime": "14:00", "status": "academic", "kind": "academic", "courseCode": "CSE 2203" } ],
   "requested": { "startTime": "10:00", "endTime": "11:30", "isAvailable": false,
                  "reason": "Time slot overlaps with an existing booking",
                  "conflicts": [ { "startTime": "10:00", "endTime": "12:00", "status": "approved" } ] } } }
 ```
-`requested` appears only when both times were sent. For a room in maintenance: `isBookable: false`, `reason` explains why, `availableSlots: []`. Admins additionally get `bookingId` in each occupied slot. **This is advisory only** — the booking endpoint re-validates everything.
+`requested` appears only when both times were sent. For a room in maintenance: `isBookable: false`, `reason` explains why, `availableSlots: []`. Admins additionally get `bookingId` in each occupied booking slot. **This is advisory only** — the booking endpoint re-validates everything.
 **Errors:** `400` (invalid ID/date/time) · `404 ROOM_NOT_FOUND`.
 
 ### POST /api/rooms
@@ -346,18 +349,18 @@ Every room automatically receives its own permanent QR identity when it is creat
 ### PUT /api/rooms/:id
 **Auth:** admin. Send **any subset** of the fields above (partial update; omitted fields keep their value). `image: null` removes the image.
 **Success `200`:** `{ "success": true, "message": "Room updated successfully", "data": { "room": Room, "upcomingActiveBookings": 0 } }`
-**Errors:** `400 NO_FIELDS` (empty body) · `400` · `403` · `404` · `409` (duplicates) · `409 AFFECTED_BOOKINGS_REQUIRE_DECISION` — moving a room to `maintenance`/`inactive` while upcoming pending/approved bookings exist is refused (`errors: { "affectedBookings": n }`); use `PATCH /api/admin/rooms/:id/maintenance`.
+**Errors:** `400 NO_FIELDS` (empty body) · `400` · `403` · `404` · `409` (duplicates) · `409 AFFECTED_CLASSES_REQUIRE_DECISION` — upcoming classes must be rescheduled or cancelled before taking a room out of service · `409 AFFECTED_BOOKINGS_REQUIRE_DECISION` — moving a room to `maintenance`/`inactive` while upcoming pending/approved bookings exist is refused (`errors: { "affectedBookings": n }`); use `PATCH /api/admin/rooms/:id/maintenance`.
 
 ### DELETE /api/rooms/:id
-**Auth:** admin. A room that was **never booked** is deleted; a room with booking history is **deactivated** (`status: inactive`) so records stay intact.
+**Auth:** admin. A room with booking or academic scheduling history is **deactivated** (`status: inactive`) so records stay intact. A room with upcoming bookings or classes cannot be deleted.
 **Success `200`:** `{ "success": true, "message": "Room deleted successfully" | "Room has booking history, so it was deactivated instead of deleted", "data": { "action": "deleted" | "deactivated", "room": Room } }`
-**Errors:** `403` · `404` · `409 ROOM_HAS_ACTIVE_BOOKINGS` (pending/approved bookings from today on — cancel them first).
+**Errors:** `403` · `404` · `409 ROOM_HAS_ACTIVE_BOOKINGS` (pending/approved bookings from today on — cancel them first) · `409 ROOM_HAS_ACTIVE_CLASSES` (reschedule or cancel the upcoming classes first).
 
 ---
 
 ## Booking endpoints
 
-**Booking rules** (all configurable in `.env`; defaults shown): operating hours `08:00–20:00`; times on 30-minute boundaries; maximum duration 240 minutes; at most 30 days ahead; start must be in the future; participants ≤ room capacity. Only **pending** and **approved** bookings hold a room's time. Initial status follows the approval policy: **student / club_moderator → `pending`**, **teacher / admin → `approved`** (`BOOKING_AUTO_APPROVE_ROLES`).
+**Booking rules** (all configurable in `.env`; defaults shown): operating hours `08:00–20:00`; times on 30-minute boundaries; maximum duration 240 minutes; at most 30 days ahead; start must be in the future; participants ≤ room capacity. Pending/approved bookings and active academic classes hold a room's time. Initial status follows the approval policy: **student / club_moderator → `pending`**, **teacher / admin → `approved`** (`BOOKING_AUTO_APPROVE_ROLES`).
 
 ### POST /api/bookings
 **Auth:** any user.
@@ -388,6 +391,7 @@ Every room automatically receives its own permanent QR identity when it is creat
 | 404 | `ROOM_NOT_FOUND` | unknown room (or inactive room, for non-admins) |
 | 409 | `ROOM_NOT_BOOKABLE` | room under maintenance / inactive |
 | 409 | `SLOT_CONFLICT` | any part of the time is already taken — **safe under simultaneous requests**; exactly one request wins |
+| 409 | `ACADEMIC_CONFLICT` | the requested time overlaps an active campus class |
 | 429 | `RATE_LIMITED` | more than 30 bookings per hour |
 
 ### GET /api/bookings/my-bookings
@@ -434,12 +438,40 @@ Releases the reserved time immediately. Owners can cancel until the start time (
 ### PATCH /api/bookings/:id/approve
 **Auth:** admin. Moves a **pending** booking to `approved`.
 **Success `200`:** `{ "success": true, "message": "Booking approved", "data": { "booking": Booking } }`
-**Errors:** `403` · `404` · `409 INVALID_STATUS` (not pending) · `409 ROOM_NOT_BOOKABLE` (room is now in maintenance) · `409 BOOKING_EXPIRED` (start time passed) · `409 STATE_CHANGED`.
+**Errors:** `403` · `404` · `409 INVALID_STATUS` (not pending) · `409 ROOM_NOT_BOOKABLE` (room is now in maintenance) · `409 ACADEMIC_CONFLICT` (class now reserves the room) · `409 BOOKING_EXPIRED` (start time passed) · `409 STATE_CHANGED`.
 
 ### PATCH /api/bookings/:id/reject
 **Auth:** admin. **Body (optional):** `{ "reason": "Room reserved for an exam" }`. Moves a **pending** booking to `rejected` and releases its time.
 **Success `200`:** `{ "success": true, "message": "Booking rejected. The reserved time has been released.", "data": { "booking": Booking } }`
 **Errors:** `403` · `404` · `409 INVALID_STATUS` · `409 STATE_CHANGED`.
+
+---
+
+## Academic scheduling endpoints
+
+The academic store is persisted in MongoDB. It starts empty; the former browser-local sample timetable is not copied into the database. Schedule changes and regular booking/room-status changes share a server lock and recheck conflicts before writing.
+
+### GET /api/academic
+**Auth:** any signed-in user. Returns the current store and revision used for optimistic concurrency.
+
+**Success `200`:**
+```json
+{ "success": true, "data": {
+  "store": { "version": 1, "semesters": [], "schedules": [], "occurrences": [] },
+  "revision": 0, "campusNow": "2026-11-30T21:45:00"
+} }
+```
+
+### POST /api/academic/actions/:action
+**Auth:** any signed-in user; each action enforces its own role/ownership rules. Administrators manage semesters and recurring schedules. Teachers may cancel only their own upcoming class occurrence. Supported actions: `createSemester`, `updateSemester`, `setSemesterStatus`, `createSchedule`, `updateSchedule`, `setScheduleStatus`, `cancelSchedule`, `cancelOccurrenceByTeacher`, `cancelOccurrenceByAdmin`, `changeOccurrenceRoom`, `rescheduleOccurrence`, `assignSubstitute`.
+
+**Body:** `{ "args": { ...action-specific fields... }, "revision": 0 }`. Use the latest revision from `GET /api/academic`; the server rejects stale writes rather than overwriting another administrator's changes.
+
+**Success `200`:** `{ "success": true, "message": "...", "data": { "result": { ... }, "store": { ... }, "revision": 1, "campusNow": "..." } }`.
+
+**Errors:** `400 VALIDATION_ERROR` / `ACADEMIC_VALIDATION_FAILED` · `401` · `403 FORBIDDEN` · `409 ACADEMIC_STATE_CHANGED` (reload before retry) · `409` for class/booking conflicts · `413 ACADEMIC_STORE_LIMIT` if the store exceeds 8 MiB.
+
+Active, non-cancelled occurrences of active schedules reserve their effective room/date/time. These reservations appear in room availability and prevent conflicting bookings, schedule edits, room deactivation, and room maintenance. A schedule or class with a conflict must be changed/cancelled before the conflicting operation can proceed.
 
 ---
 
@@ -602,6 +634,7 @@ Every `/api/admin/*` endpoint requires an **administrator** session (anonymous �
 Rules: you cannot change your own role; only **active, email-verified** accounts can become `admin`; assigning `student` requires a student ID; the last active administrator cannot be demoted.
 **Success `200`:** `{ "success": true, "message": "Role changed from student to teacher", "data": { "user": User, "previousRole": "student" } }`
 **Errors:** `400 VALIDATION_ERROR` · `400 STUDENT_ID_REQUIRED` · `404` · `409 SELF_MODIFICATION` · `409 NO_CHANGE` · `409 TARGET_NOT_ELIGIBLE` · `409 LAST_ADMIN` · `409 ADMIN_GUARD_BUSY` · `409 STATE_CHANGED`.
+The admin Users page includes a role selector. Public sign-up always creates a student; create the first administrator with `npm run seed:admin`, then use this endpoint to assign staff/admin roles.
 
 ### GET /api/admin/bookings
 **Auth:** admin. Same query parameters and response as [`GET /api/bookings`](#get-apibookings): `status`, `date`/`dateFrom`/`dateTo`, `roomId`, `userId`, `search`, `page`, `limit` (≤ 50), `order`.
@@ -686,6 +719,7 @@ Marks a room under maintenance or restores it. **Maintenance never silently inva
 | 400 | `INVALID_DATE` | `until` in the past |
 | 404 | `ROOM_NOT_FOUND` | |
 | 409 | `AFFECTED_BOOKINGS_REQUIRE_DECISION` | bookings exist and no `bookingAction` was given; `errors: { "affectedBookings": n }`. Nothing was changed. |
+| 409 | `AFFECTED_CLASSES_REQUIRE_DECISION` | active classes fall in the maintenance period; reschedule or cancel them first. Nothing was changed. |
 | 409 | `ROOM_INACTIVE` | inactive rooms cannot enter maintenance (reactivate with `PUT /api/rooms/:id`) |
 | 409 | `NOT_IN_MAINTENANCE` | restore requested for a room that is not in maintenance |
 | 409 | `STATE_CHANGED` | the room changed at the same moment — refresh |

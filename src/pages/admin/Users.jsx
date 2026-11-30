@@ -15,12 +15,13 @@ const ROLE_OPTS = [{ value: 'all', label: 'All roles' }, ...Object.entries(ROLE_
 const STATUS_OPTS = [{ value: 'all', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }];
 
 export default function Users() {
-  const { user, directory, setUserStatus } = useAuth();
+  const { user, directory, setUserStatus, setUserRole } = useAuth();
   const { bookings } = useBookings();
   const { addToast } = useApp();
   const [f, setF] = useState({ q: '', role: 'all', status: 'all' });
   const [page, setPage] = useState(1);
   const [suspending, setSuspending] = useState(null);
+  const [roleChange, setRoleChange] = useState(null);
   const [updating, setUpdating] = useState(false);
 
   const counts = useMemo(() => {
@@ -56,9 +57,26 @@ export default function Users() {
     return true;
   };
 
+  const changeRole = async () => {
+    if (!roleChange) return false;
+    setUpdating(true);
+    const result = await setUserRole(roleChange.target.id, roleChange.role, 'Assigned through admin user management');
+    setUpdating(false);
+    if (!result.ok) {
+      addToast({ title: 'Account role update failed', message: result.error, tone: 'danger' });
+      return false;
+    }
+    addToast({
+      title: 'Account role updated',
+      message: `${roleChange.target.name} is now ${ROLE_LABELS[roleChange.role]}.`,
+      tone: roleChange.role === 'admin' ? 'warning' : 'success',
+    });
+    return true;
+  };
+
   return (
     <div>
-      <PageHead title="USERS" subtitle={`${directory.length} registered accounts, ${suspendedCount} suspended.`} />
+      <PageHead title="USERS" subtitle={`${directory.length} registered accounts, ${suspendedCount} suspended. Use the role menu to assign account access.`} />
 
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <Input label="Search" icon={Search} placeholder="Name, email or ID" value={f.q} onChange={set('q')} />
@@ -78,7 +96,23 @@ export default function Users() {
                 <tr key={u.id} className={TR}>
                   <td className={TD}><p className="font-display font-semibold text-ink">{u.name}</p><p className="text-xs">{u.email}</p></td>
                   <td className={TD}>{u.studentId}</td>
-                  <td className={TD}><RoleBadge role={u.role} /></td>
+                  <td className={TD}>
+                    <div className="space-y-2">
+                      <RoleBadge role={u.role} />
+                      {!locked && (
+                        <Select
+                          aria-label={`Change role for ${u.name}`}
+                          className="min-w-[150px]"
+                          disabled={updating}
+                          options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))}
+                          value={u.role}
+                          onChange={(event) => {
+                            if (event.target.value !== u.role) setRoleChange({ target: u, role: event.target.value });
+                          }}
+                        />
+                      )}
+                    </div>
+                  </td>
                   <td className={TD}><UserStatusBadge status={u.status} /></td>
                   <td className={`${TD} whitespace-nowrap`}>{new Date(u.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                   <td className={TD}>{counts.get(u.id) ?? 0}</td>
@@ -104,6 +138,13 @@ export default function Users() {
         onConfirm={async () => { if (await change(suspending, 'suspended')) setSuspending(null); }}
         title="SUSPEND ACCOUNT?" confirmLabel="SUSPEND" cancelLabel="CANCEL"
         message={suspending ? `${suspending.name} will be blocked from signing in. Their existing bookings are not cancelled.` : ''} />
+      <ConfirmModal open={!!roleChange} onClose={() => setRoleChange(null)}
+        onConfirm={async () => { if (await changeRole()) setRoleChange(null); }}
+        title={roleChange ? `ASSIGN ${ROLE_LABELS[roleChange.role].toUpperCase()} ROLE?` : 'CHANGE USER ROLE?'}
+        confirmLabel="ASSIGN ROLE" cancelLabel="CANCEL"
+        message={roleChange
+          ? `${roleChange.target.name} will be assigned ${ROLE_LABELS[roleChange.role]} access. Administrator access should be granted only to trusted staff.`
+          : ''} />
     </div>
   );
 }

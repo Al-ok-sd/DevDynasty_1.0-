@@ -56,6 +56,15 @@ export default function Register() {
       setFormError(res.error);
       return;
     }
+    if (!res.emailVerificationRequired) {
+      addToast({
+        title: 'Account created',
+        message: 'You can now sign in with your new account.',
+        tone: 'success',
+      });
+      navigate('/login', { replace: true, state: { verifiedEmail: form.email } });
+      return;
+    }
     setCode('');
     setCodeError('');
     setCooldown(60);
@@ -100,7 +109,7 @@ export default function Register() {
   return (
     <AuthShell
       wide
-      eyebrow={step === 'form' ? 'IDENTITY VERIFICATION REQUIRED' : 'EMAIL VERIFICATION PENDING'}
+      eyebrow={step === 'form' ? 'ACCOUNT DETAILS' : 'EMAIL VERIFICATION PENDING'}
       title={step === 'form' ? 'CREATE ACCESS PROFILE' : 'VERIFY YOUR EMAIL'}
       footer={
         <>
@@ -109,17 +118,16 @@ export default function Register() {
         </>
       }
     >
-      <div className="mb-6 flex items-center gap-2" aria-label={`Step ${step === 'form' ? 1 : 2} of 2`}>
-        {['01 IDENTITY', '02 VERIFY'].map((s, i) => {
-          const active = (step === 'form' ? 0 : 1) >= i;
-          return (
+      {step === 'verify' && (
+        <div className="mb-6 flex items-center gap-2" aria-label="Step 2 of 2">
+          {['01 IDENTITY', '02 VERIFY'].map((s) => (
             <div key={s} className="flex-1">
-              <span className={`block h-1 rounded-full transition-colors ${active ? 'bg-crimson shadow-[0_0_8px_#E63946]' : 'bg-line'}`} />
-              <span className={`mt-1.5 block font-display text-[0.68rem] tracking-[0.18em] ${active ? 'text-ink' : 'text-mute'}`}>{s}</span>
+              <span className="block h-1 rounded-full bg-crimson shadow-[0_0_8px_#E63946]" />
+              <span className="mt-1.5 block font-display text-[0.68rem] tracking-[0.18em] text-ink">{s}</span>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       <AnimatePresence mode="wait">
         {step === 'form' ? (

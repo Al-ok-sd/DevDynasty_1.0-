@@ -7,6 +7,7 @@ import { bookingEndsAt } from '../config/bookingPolicy.js';
 import { getLocalToday, parseDateOnly } from '../utils/dateTime.js';
 import { buildPagination } from '../utils/pagination.js';
 import { logSecurityEvent } from '../utils/securityLogger.js';
+import { countUpcomingRoomClasses, withRoomReservationGuard } from './academic.service.js';
 
 const BATCH_LIMIT = 1000;
 
@@ -101,14 +102,14 @@ const cancelAffectedBookings = async (room, until, admin, reason) => {
 };
 
 // ---------------------------------------------------------------- set state
-export const setRoomMaintenance = async (roomId, input, admin, req) => {
+export const setRoomMaintenance = (roomId, input, admin, req) => withRoomReservationGuard(async () => {
   const room = await Room.findById(roomId);
   if (!room) throw notFound();
 
   return input.status === 'maintenance'
     ? startMaintenance(room, input, admin, req)
     : endMaintenance(room, admin, req);
-};
+});
 
 const startMaintenance = async (room, { bookingAction, reason, until }, admin, req) => {
   if (room.status === 'inactive') {
@@ -119,6 +120,15 @@ const startMaintenance = async (room, { bookingAction, reason, until }, admin, r
   }
 
   const alreadyInMaintenance = room.status === 'maintenance';
+  const affectedClasses = await countUpcomingRoomClasses(room._id, until);
+  if (affectedClasses > 0) {
+    throw new ApiError(
+      409,
+      `This room has ${affectedClasses} upcoming academic class(es) during the maintenance period. Reschedule or cancel them first.`,
+      { affectedClasses },
+      'AFFECTED_CLASSES_REQUIRE_DECISION'
+    );
+  }
   const affectedCount = await Booking.countDocuments(affectedFilter(room._id, until));
 
   // The key rule: an admin must consciously decide what happens to existing bookings.

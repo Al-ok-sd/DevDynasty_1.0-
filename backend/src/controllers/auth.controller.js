@@ -9,14 +9,16 @@ import * as authService from '../services/auth.service.js';
 const bodyData = (req) => matchedData(req, { locations: ['body'] });
 
 export const register = asyncHandler(async (req, res) => {
-  const { user, emailSent } = await authService.registerUser(bodyData(req), req.user, req);
+  const { user, emailSent, emailVerificationRequired } = await authService.registerUser(bodyData(req), req.user, req);
 
   res.status(201).json({
     success: true,
-    message: emailSent
-      ? 'Account created. A verification code has been sent to your email.'
-      : 'Account created, but the verification email could not be sent. Please request a new code.',
-    data: { user: toUserResponse(user), emailSent },
+    message: !emailVerificationRequired
+      ? 'Account created. Email verification is disabled in development; you can sign in.'
+      : emailSent
+        ? 'Account created. A verification code has been sent to your email.'
+        : 'Account created, but the verification email could not be sent. Please request a new code.',
+    data: { user: toUserResponse(user), emailSent, emailVerificationRequired },
   });
 });
 

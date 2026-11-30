@@ -51,8 +51,8 @@ export default function About() {
             conflicts, routes sensitive rooms to an administrator and confirms you arrived when you scan the QR code on the room door.
           </p>
           <p className="mt-4 text-sm">
-            Account, room, booking, and check-in data are handled by the CampusSpace API. Academic schedules and preview settings are
-            still browser-local. QR check-in records attendance but does not control a physical door lock.
+            Account, room, booking, academic schedule, and check-in data are handled by the CampusSpace API. Active academic classes
+            reserve their rooms against booking requests. QR check-in records attendance but does not control a physical door lock.
           </p>
         </Card>
       </section>

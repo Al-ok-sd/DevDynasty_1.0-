@@ -68,10 +68,14 @@ export default function SchedulesTab() {
   const dirty = JSON.stringify(f) !== JSON.stringify(INIT);
 
   const toast = (res, ok) => addToast(res.ok ? { ...ok, tone: 'success' } : { title: 'Action failed', message: res.error, tone: 'danger' });
-  const activate = (s) => toast(actions.setScheduleStatus({ id: s.id, status: 'active' }), { title: 'Schedule activated', message: `${s.courseCode} is live again.` });
-  const confirmDeactivate = () => { toast(actions.setScheduleStatus({ id: deactivating.id, status: 'inactive' }), { title: 'Schedule deactivated', message: `${deactivating.courseCode} no longer holds its room.` }); setDeactivating(null); };
-  const confirmCancel = ({ reason }) => {
-    const res = actions.cancelSchedule({ id: cancelling.id, reason });
+  const activate = async (s) => toast(await actions.setScheduleStatus({ id: s.id, status: 'active' }), { title: 'Schedule activated', message: `${s.courseCode} is live again.` });
+  const confirmDeactivate = async () => {
+    const res = await actions.setScheduleStatus({ id: deactivating.id, status: 'inactive' });
+    toast(res, { title: 'Schedule deactivated', message: `${deactivating.courseCode} no longer holds its room.` });
+    if (res.ok) setDeactivating(null);
+  };
+  const confirmCancel = async ({ reason }) => {
+    const res = await actions.cancelSchedule({ id: cancelling.id, reason });
     if (!res.ok) return setError(res.error);
     toast(res, { title: 'Schedule cancelled', message: `${res.count} upcoming classes cancelled. Past classes are preserved.` });
     setCancelling(null);

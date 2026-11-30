@@ -8,13 +8,14 @@ import {
   RevokedToken,
   CheckInLog,
   SystemLock,
+  AcademicStore,
 } from '../models/index.js';
 import { supportsTransactions } from '../utils/transaction.js';
 
 // Builds indexes and REFUSES to start if the index that prevents double booking is missing.
 export const initDatabase = async () => {
   await Promise.all(
-    [User, Room, Booking, BookingSlot, SecurityLog, VerificationToken, RevokedToken, CheckInLog, SystemLock].map((model) =>
+    [User, Room, Booking, BookingSlot, SecurityLog, VerificationToken, RevokedToken, CheckInLog, SystemLock, AcademicStore].map((model) =>
       model.init()
     )
   );

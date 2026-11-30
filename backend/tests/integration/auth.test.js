@@ -95,6 +95,7 @@ describe('registration', () => {
     assert.equal(res.body.data.user.isEmailVerified, false);
     assert.equal(res.body.data.user.isActive, true);
     assert.equal(res.body.data.emailSent, true);
+    assert.equal(res.body.data.emailVerificationRequired, true);
     assert.ok(!res.text.includes(PASSWORD));
     assert.ok(!('password' in res.body.data.user));
     assert.match(lastOtpFor(email) ?? '', /^\d{6}$/);

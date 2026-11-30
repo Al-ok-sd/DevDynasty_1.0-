@@ -5,10 +5,13 @@ export const getRoomAnalytics = async (query = {}) => (await api('/admin/analyti
 export const getSecurityLogs = async (query = {}) => (await api('/admin/security-logs', { query })).data;
 export const getCheckIns = async (query = {}) => (await api('/qr/check-ins', { query })).data;
 
-export const updateUserRole = async (id, role) =>
+export const updateUserRole = async (id, role, reason) =>
   (await api(`/admin/users/${encodeURIComponent(id)}/role`, {
     method: 'PATCH',
-    body: { role: role === 'moderator' ? 'club_moderator' : role },
+    body: {
+      role: role === 'moderator' ? 'club_moderator' : role,
+      ...(reason && { reason }),
+    },
   })).data.user;
 
 export const getAffectedBookings = async (id, query = {}) =>

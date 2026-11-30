@@ -1,24 +1,11 @@
-import { useState } from 'react';
 import { Database, Settings2, ShieldAlert } from 'lucide-react';
 import PageHead from '../../components/admin/PageHead.jsx';
 import Panel from '../../components/dashboard/Panel.jsx';
-import { Button, ConfirmModal } from '../../components/ui/index.js';
 import { RoleBadge } from '../../components/admin/badges.jsx';
-import { useApp } from '../../context/AppContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { useAcademic } from '../../context/AcademicContext.jsx';
 
 export default function Settings() {
   const { user } = useAuth();
-  const { resetAcademic } = useAcademic();
-  const { addToast } = useApp();
-  const [confirming, setConfirming] = useState(false);
-
-  const resetAll = () => {
-    resetAcademic();
-    setConfirming(false);
-    addToast({ title: 'Local academic preview reset', message: 'Only this browser’s academic preview data was restored. Server bookings and policy were unchanged.', tone: 'info' });
-  };
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -36,13 +23,9 @@ export default function Settings() {
         </dl>
       </Panel>
 
-      <Panel title="LOCAL ACADEMIC PREVIEW" icon={Database}>
-        <p className="text-sm">Academic schedules are stored in this browser only and do not reserve rooms through the API. Reset restores the sample schedule on this device; server accounts, rooms, bookings, and security records are unchanged.</p>
-        <Button variant="secondary" className="mt-4" onClick={() => setConfirming(true)}>RESTORE LOCAL SAMPLE SCHEDULE</Button>
+      <Panel title="ACADEMIC SCHEDULES" icon={Database}>
+        <p className="text-sm">Academic schedules are stored by the backend and active classes reserve rooms against booking requests. Manage semesters, schedules, and individual classes in Academic Scheduling.</p>
       </Panel>
-
-      <ConfirmModal open={confirming} onClose={() => setConfirming(false)} onConfirm={resetAll}
-        title="RESTORE SAMPLE SCHEDULE?" confirmLabel="RESTORE" message="Only this browser's academic schedule preview will be replaced with sample data. Server data is untouched." />
     </div>
   );
 }

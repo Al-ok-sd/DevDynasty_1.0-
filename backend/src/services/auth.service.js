@@ -5,6 +5,7 @@ import VerificationToken from '../models/VerificationToken.js';
 import RevokedToken from '../models/RevokedToken.js';
 import ApiError from '../utils/ApiError.js';
 import { logSecurityEvent } from '../utils/securityLogger.js';
+import { requiresEmailVerification } from '../utils/emailVerificationPolicy.js';
 import {
   signAccessToken,
   generateOtp,
@@ -68,6 +69,7 @@ export const registerUser = async (data, actor, req) => {
 
   const { fullName, email, password } = data;
   const studentId = data.studentId || undefined;
+  const emailVerificationRequired = requiresEmailVerification(env.nodeEnv);
 
   if (await User.exists({ email })) {
     throw new ApiError(409, 'An account with this email already exists', null, 'EMAIL_TAKEN');
@@ -77,7 +79,14 @@ export const registerUser = async (data, actor, req) => {
   }
 
   // Only whitelisted fields are passed in: isActive / isEmailVerified can never be mass-assigned.
-  const user = await User.create({ fullName, studentId, email, password, role: requestedRole });
+  const user = await User.create({
+    fullName,
+    studentId,
+    email,
+    password,
+    role: requestedRole,
+    isEmailVerified: !emailVerificationRequired,
+  });
 
   await logSecurityEvent({
     req,
@@ -88,15 +97,18 @@ export const registerUser = async (data, actor, req) => {
       : 'Account registered',
   });
 
-  let emailSent = true;
-  try {
-    await issueEmailOtp(user);
-  } catch (error) {
-    emailSent = false;
-    console.error('Failed to send verification email:', error.message);
+  let emailSent = false;
+  if (emailVerificationRequired) {
+    emailSent = true;
+    try {
+      await issueEmailOtp(user);
+    } catch (error) {
+      emailSent = false;
+      console.error('Failed to send verification email:', error.message);
+    }
   }
 
-  return { user, emailSent };
+  return { user, emailSent, emailVerificationRequired };
 };
 
 // ------------------------------------------------------------ verify email

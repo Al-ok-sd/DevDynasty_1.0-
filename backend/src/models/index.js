@@ -7,3 +7,4 @@ export { default as RevokedToken } from './RevokedToken.js';
 export { default as BookingSlot } from './BookingSlot.js';
 export { default as CheckInLog, CHECKIN_RESULTS } from './CheckInLog.js';
 export { default as SystemLock } from './SystemLock.js';
+export { default as AcademicStore } from './AcademicStore.js';

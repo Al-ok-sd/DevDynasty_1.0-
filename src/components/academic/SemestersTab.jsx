@@ -21,8 +21,12 @@ export default function SemestersTab() {
 
   const list = [...semesters].filter((s) => filter === 'all' || s.status === filter).sort((a, b) => (a.startDate < b.startDate ? 1 : -1));
   const toast = (res, ok) => addToast(res.ok ? { ...ok, tone: 'success' } : { title: 'Action failed', message: res.error, tone: 'danger' });
-  const activate = (s) => toast(actions.setSemesterStatus({ id: s.id, status: 'active' }), { title: 'Semester activated', message: `${s.name} is active.` });
-  const deactivate = () => { toast(actions.setSemesterStatus({ id: deactivating.id, status: 'inactive' }), { title: 'Semester deactivated', message: `${deactivating.name} no longer holds rooms.` }); setDeactivating(null); };
+  const activate = async (s) => toast(await actions.setSemesterStatus({ id: s.id, status: 'active' }), { title: 'Semester activated', message: `${s.name} is active.` });
+  const deactivate = async () => {
+    const res = await actions.setSemesterStatus({ id: deactivating.id, status: 'inactive' });
+    toast(res, { title: 'Semester deactivated', message: `${deactivating.name} no longer holds rooms.` });
+    if (res.ok) setDeactivating(null);
+  };
   const countFor = (s) => ({ sch: schedules.filter((x) => x.semesterId === s.id).length, occ: occs.filter((o) => o.semesterId === s.id).length });
 
   return (

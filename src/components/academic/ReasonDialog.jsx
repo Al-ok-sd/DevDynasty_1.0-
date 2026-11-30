@@ -7,10 +7,21 @@ export default function ReasonDialog({ open, title, message, confirmLabel = 'CON
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
-    if (open) { setReason(''); setDetails(''); setTouched(false); }
+    if (open) { setReason(''); setDetails(''); setTouched(false); setSaving(false); }
   }, [open]);
   const invalid = reason.trim().length < 3;
+  const confirm = async () => {
+    setTouched(true);
+    if (invalid || saving) return;
+    setSaving(true);
+    try {
+      await onConfirm({ reason: reason.trim(), details: details.trim() });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Modal open={open} onClose={onClose} label={title}>
@@ -23,8 +34,8 @@ export default function ReasonDialog({ open, title, message, confirmLabel = 'CON
         <FormAlert>{error}</FormAlert>
       </div>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse">
-        <Button className="flex-1" onClick={() => { setTouched(true); if (!invalid) onConfirm({ reason: reason.trim(), details: details.trim() }); }}>{confirmLabel}</Button>
-        <Button className="flex-1" variant="secondary" onClick={onClose}>BACK</Button>
+        <Button className="flex-1" onClick={confirm} disabled={saving}>{saving ? 'SAVING...' : confirmLabel}</Button>
+        <Button className="flex-1" variant="secondary" onClick={onClose} disabled={saving}>BACK</Button>
       </div>
     </Modal>
   );

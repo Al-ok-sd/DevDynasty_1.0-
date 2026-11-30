@@ -23,12 +23,19 @@ function CancelClassModal({ occ, roomName, onClose }) {
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const confirm = () => {
-    const res = actions.cancelOccurrenceByTeacher({ id: occ.id, reason, details });
-    if (!res.ok) return setError(res.error);
-    addToast({ title: 'Class cancelled', message: `${occ.courseCode} on ${fmtDay(occ.eff.date)} was cancelled and the room released.`, tone: 'success' });
-    onClose();
+  const confirm = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await actions.cancelOccurrenceByTeacher({ id: occ.id, reason, details });
+      if (!res.ok) return setError(res.error);
+      addToast({ title: 'Class cancelled', message: `${occ.courseCode} on ${fmtDay(occ.eff.date)} was cancelled and the room released.`, tone: 'success' });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -48,8 +55,8 @@ function CancelClassModal({ occ, roomName, onClose }) {
             <FormAlert>{error}</FormAlert>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse">
-            <Button className="flex-1" onClick={confirm}>CONFIRM CANCELLATION</Button>
-            <Button className="flex-1" variant="secondary" onClick={onClose}>KEEP CLASS</Button>
+            <Button className="flex-1" onClick={confirm} disabled={saving}>{saving ? 'SAVING...' : 'CONFIRM CANCELLATION'}</Button>
+            <Button className="flex-1" variant="secondary" onClick={onClose} disabled={saving}>KEEP CLASS</Button>
           </div>
         </div>
       )}
@@ -93,6 +100,7 @@ function ClassCard({ o, roomName, now, onCancel, compact }) {
 
 export default function TeacherSchedule() {
   const { user } = useAuth();
+  const { loading, error, refreshAcademic } = useAcademic();
   const { occs, roomName, now } = useAcademicView();
   const [tab, setTab] = useState('today');
   const [week, setWeek] = useState(0);
@@ -130,12 +138,16 @@ export default function TeacherSchedule() {
     <Card variant="glass" className="flex flex-col items-center py-14 text-center"><CalendarDays size={34} className="text-crimson" /><h3 className="mt-4 text-ink">{empty}</h3></Card>
   );
 
+  if (loading) {
+    return <div className="space-y-6"><SectionHeading as="h1" title="MY ACADEMIC SCHEDULE" subtitle="Server-backed campus timetable." className="[&_h1]:text-3xl sm:[&_h1]:text-4xl" /><p role="status">Loading academic schedules...</p></div>;
+  }
+  if (error) {
+    return <div className="space-y-6"><SectionHeading as="h1" title="MY ACADEMIC SCHEDULE" subtitle="Server-backed campus timetable." className="[&_h1]:text-3xl sm:[&_h1]:text-4xl" /><p role="alert" className="rounded-md border border-crimson/40 bg-crimson/10 p-3 text-sm text-ink">Could not load academic schedules: {error}</p><Button variant="secondary" onClick={refreshAcademic}>RETRY</Button></div>;
+  }
+
   return (
     <div className="space-y-6">
-      <SectionHeading as="h1" title="MY ACADEMIC SCHEDULE" subtitle="Local schedule preview. Changes are not shared or enforced by the room-booking API." className="[&_h1]:text-3xl sm:[&_h1]:text-4xl" />
-      <p role="note" className="rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-ink">
-        This browser-only schedule is not the authoritative campus timetable and does not reserve rooms on the server.
-      </p>
+      <SectionHeading as="h1" title="MY ACADEMIC SCHEDULE" subtitle="Your current classes from the server-managed campus timetable." className="[&_h1]:text-3xl sm:[&_h1]:text-4xl" />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => (

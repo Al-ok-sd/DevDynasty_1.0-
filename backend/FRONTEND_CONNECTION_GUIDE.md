@@ -1,8 +1,6 @@
 # Connecting the React (Vite) Frontend to the CampusSpace API
 
-This guide is written for a React + Vite + JavaScript + Tailwind + React Router DOM app. It does **not** touch your project: every snippet below is for you to copy into your own files. Field-by-field request/response details are in `API_DOCUMENTATION.md`.
-
-I could not see your frontend code, so file names and mock-data shapes below are examples. Adapt names to your project; the API calls and rules are exact.
+This guide covers a React + Vite + JavaScript + Tailwind + React Router DOM client. The CampusSpace frontend already uses the API modules in `src/api/`; the snippets below document the integration pattern. Field-by-field request/response details are in `API_DOCUMENTATION.md`.
 
 ---
 

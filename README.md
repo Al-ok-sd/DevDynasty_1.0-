@@ -25,7 +25,7 @@ npm run seed:admin
 npm run dev
 ```
 
-The API health check is `http://localhost:5000/api/health`. With SMTP unset in development, email verification codes and password-reset links are printed by the backend process. See the backend README for configuration and production requirements.
+The API health check is `http://localhost:5000/api/health`. In development, new accounts do not require email OTP; password-reset links are printed by the backend process if SMTP is unset. Production registration requires configured SMTP. See the backend README for configuration and production requirements.
 
 ## Start the frontend
 
@@ -46,8 +46,10 @@ Build for deployment with `npm run build`.
 
 ## Core workflows
 
-- Register, verify email, sign in, reset password, edit profile, and change password through the API. Sessions use an HTTP-only cookie; credentials are not stored in localStorage.
+- Register student accounts, sign in, reset password, edit profile, and change password through the API. Email verification is required in production but skipped in development. Sessions use an HTTP-only cookie; credentials are not stored in localStorage.
+- Create the first administrator with the backend seed command; administrators can assign teacher or additional administrator roles from the Users page.
 - Browse live room availability, request/cancel bookings, and process admin approvals.
+- Manage server-backed academic schedules; active classes reserve room time and block conflicting bookings.
 - Print permanent admin-managed door QR codes. Their opaque tokens can be deactivated or regenerated; check-in is revalidated by the backend against the signed-in user, booking, room, and campus-time check-in window.
 - Manage rooms and users, review server-backed security events, and view server-backed room analytics.
 
@@ -55,7 +57,7 @@ QR check-in records attendance in the database; it does not operate a physical d
 
 ## Scope notes
 
-Academic scheduling remains browser-local and is **not** persisted by this API or enforced by the booking service. The UI labels it as a preview. Booking policy is server-managed and cannot be changed in the frontend.
+Academic schedules are stored by the API and checked against room bookings. The old browser-local sample schedules are not automatically migrated. Booking policy is server-managed and cannot be changed in the frontend.
 
 ## Validation
 

@@ -29,6 +29,7 @@ function ChangeForm({ kind, occ, onClose }) {
   const e0 = occ.eff;
   const [f, setF] = useState({ roomId: e0.roomId, date: e0.date, startTime: e0.startTime, endTime: e0.endTime, teacherId: occ.override?.teacherId ?? '', reason: '' });
   const [serverError, setServerError] = useState('');
+  const [saving, setSaving] = useState(false);
   const set = (k) => (e) => { setServerError(''); setF((s) => ({ ...s, [k]: e.target.value })); };
 
   const change = kind === 'room' ? { roomId: f.roomId }
@@ -37,14 +38,19 @@ function ChangeForm({ kind, occ, onClose }) {
   const unchanged = kind === 'room' ? f.roomId === e0.roomId : kind === 'substitute' ? (f.teacherId || '') === (occ.override?.teacherId ?? '') : false;
   const preview = useMemo(() => (unchanged ? { conflicts: [] } : actions.previewOccurrence({ id: occ.id, change })), [actions, occ.id, JSON.stringify(change), unchanged, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    const res = kind === 'room' ? actions.changeOccurrenceRoom({ id: occ.id, roomId: f.roomId, reason: f.reason })
-      : kind === 'reschedule' ? actions.rescheduleOccurrence({ id: occ.id, date: f.date, startTime: f.startTime, endTime: f.endTime, roomId: f.roomId !== e0.roomId ? f.roomId : undefined, reason: f.reason })
-      : actions.assignSubstitute({ id: occ.id, teacherId: f.teacherId || null, reason: f.reason });
-    if (!res.ok) return setServerError(res.error);
-    addToast({ title: 'Class updated', message: res.message, tone: 'success' });
-    onClose();
+    setSaving(true);
+    try {
+      const res = kind === 'room' ? await actions.changeOccurrenceRoom({ id: occ.id, roomId: f.roomId, reason: f.reason })
+        : kind === 'reschedule' ? await actions.rescheduleOccurrence({ id: occ.id, date: f.date, startTime: f.startTime, endTime: f.endTime, roomId: f.roomId !== e0.roomId ? f.roomId : undefined, reason: f.reason })
+        : await actions.assignSubstitute({ id: occ.id, teacherId: f.teacherId || null, reason: f.reason });
+      if (!res.ok) return setServerError(res.error);
+      addToast({ title: 'Class updated', message: res.message, tone: 'success' });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const titles = { room: 'CHANGE ROOM FOR THIS CLASS', reschedule: 'RESCHEDULE THIS CLASS', substitute: 'SUBSTITUTE TEACHER' };
@@ -71,8 +77,8 @@ function ChangeForm({ kind, occ, onClose }) {
       <ConflictList conflicts={preview.conflicts} ok={!unchanged ? 'No conflicts for this change.' : undefined} />
       <FormAlert>{serverError}</FormAlert>
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
-        <Button type="submit" className="flex-1" disabled={unchanged || preview.conflicts.length > 0}>SAVE CHANGE</Button>
-        <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>CANCEL</Button>
+        <Button type="submit" className="flex-1" disabled={saving || unchanged || preview.conflicts.length > 0}>{saving ? 'SAVING...' : 'SAVE CHANGE'}</Button>
+        <Button type="button" variant="secondary" className="flex-1" onClick={onClose} disabled={saving}>CANCEL</Button>
       </div>
     </form>
   );
@@ -86,8 +92,8 @@ export default function OccurrenceActionModal({ kind, occ, onClose }) {
   const open = !!kind && !!occ;
 
   if (kind === 'cancel') {
-    const confirm = ({ reason, details }) => {
-      const res = actions.cancelOccurrenceByAdmin({ id: occ.id, reason, details });
+    const confirm = async ({ reason, details }) => {
+      const res = await actions.cancelOccurrenceByAdmin({ id: occ.id, reason, details });
       if (!res.ok) return setError(res.error);
       addToast({ title: 'Class cancelled', message: 'Cancelled by admin. The room is released for that date.', tone: 'warning' });
       onClose();

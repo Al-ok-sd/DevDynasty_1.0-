@@ -22,11 +22,12 @@ npm run dev                     # http://localhost:5000/api/health
 Minimum `.env`:
 ```
 PORT=5000
+NODE_ENV=development
 MONGODB_URI=mongodb://127.0.0.1:27017/campusspace      # or your Atlas connection string
 JWT_SECRET=<64+ random characters>
 CLIENT_URL=http://localhost:5173                        # exact origin of your Vite app, no trailing slash
 ```
-Leave `SMTP_*` empty in development: verification codes and reset links are printed in the server console. In production SMTP is mandatory.
+In development, account registration skips email verification; password-reset links are printed in the server console when SMTP is unset. Production registration requires email verification, so configure SMTP.
 
 **MongoDB:** local (`mongod`) works; MongoDB Atlas is recommended because it supports transactions. For Atlas add your IP under *Network Access* and URL-encode special characters in the password.
 
@@ -48,12 +49,12 @@ Leave `SMTP_*` empty in development: verification codes and reset links are prin
 src/
   app.js, server.js          Express app (Helmet, CORS, cookies, rate limits) / startup & shutdown
   config/                    env.js (all settings + startup validation), db.js, initDatabase.js, bookingPolicy.js
-  routes/                    health, auth, rooms, bookings, qr, admin
+  routes/                    health, auth, rooms, bookings, academic, qr, admin
   controllers/               thin HTTP handlers
   services/                  business logic (auth, rooms, room QR codes, bookings, check-in, analytics, maintenance, email, tokens)
   validators/                express-validator rules (one file per area)
   middleware/                authMiddleware, roleMiddleware, rateLimiter, validate, errorHandler, notFound, noStore
-  models/                    User, Room (with permanent QR identity), Booking, BookingSlot, CheckInLog, SecurityLog, VerificationToken, RevokedToken, SystemLock
+  models/                    User, Room (with permanent QR identity), Booking, BookingSlot, AcademicStore, CheckInLog, SecurityLog, VerificationToken, RevokedToken, SystemLock
   utils/                     pure helpers (slots, booking policy, check-in policy), serializers, transaction & lock helpers
 tests/ unit/ integration/ helpers/ run.js
 scripts/audit-routes.mjs
@@ -77,6 +78,10 @@ Everything is optional unless marked **required**; defaults in parentheses. The 
 | Tests | `MONGODB_URI_TEST` |
 
 The booking-policy defaults are **assumptions, not university rules** — confirm them with the university.
+
+Academic semesters, schedules, and occurrences are stored in MongoDB. The server checks class/booking conflicts on schedule changes, booking requests and room availability. The first academic store is empty; browser-local sample data is not automatically migrated.
+
+Public registration creates student accounts. Create the first admin with `npm run seed:admin`; an administrator can assign teacher or additional admin roles from the Users page.
 
 ## Troubleshooting
 | Message | Meaning |

@@ -3,15 +3,32 @@ import PageHead from '../../components/admin/PageHead.jsx';
 import SchedulesTab from '../../components/academic/SchedulesTab.jsx';
 import OccurrencesTab from '../../components/academic/OccurrencesTab.jsx';
 import SemestersTab from '../../components/academic/SemestersTab.jsx';
+import { Button } from '../../components/ui/index.js';
+import { useAcademic } from '../../context/AcademicContext.jsx';
 
 const TABS = [{ key: 'schedules', label: 'SCHEDULES' }, { key: 'classes', label: 'CLASS OCCURRENCES' }, { key: 'semesters', label: 'SEMESTERS' }];
 
 export default function Academic() {
   const [params, setParams] = useSearchParams();
+  const { loading, error, refreshAcademic } = useAcademic();
   const tab = TABS.some((t) => t.key === params.get('tab')) ? params.get('tab') : 'schedules';
+
+  if (loading) {
+    return <><PageHead title="ACADEMIC SCHEDULING" subtitle="Server-backed campus timetable; active classes reserve their rooms." /><p role="status">Loading academic schedules...</p></>;
+  }
+  if (error) {
+    return (
+      <div>
+        <PageHead title="ACADEMIC SCHEDULING" subtitle="Server-backed campus timetable; active classes reserve their rooms." />
+        <p role="alert" className="mb-4 rounded-md border border-crimson/40 bg-crimson/10 p-3 text-sm text-ink">Could not load academic schedules: {error}</p>
+        <Button variant="secondary" onClick={refreshAcademic}>RETRY</Button>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <PageHead title="ACADEMIC SCHEDULING" subtitle="Browser-local planning preview; edits are not shared and do not block server bookings.">
+      <PageHead title="ACADEMIC SCHEDULING" subtitle="Server-backed campus timetable; active classes reserve their rooms.">
         <div role="tablist" aria-label="Academic scheduling views" className="flex flex-wrap rounded-md border border-line p-0.5">
           {TABS.map((t) => (
             <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setParams({ tab: t.key }, { replace: true })}
@@ -19,9 +36,6 @@ export default function Academic() {
           ))}
         </div>
       </PageHead>
-      <p role="note" className="mb-5 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm text-ink">
-        This feature is not connected to the booking API. Do not use this preview as the authoritative campus timetable.
-      </p>
       {tab === 'schedules' && <SchedulesTab />}
       {tab === 'classes' && <OccurrencesTab />}
       {tab === 'semesters' && <SemestersTab />}

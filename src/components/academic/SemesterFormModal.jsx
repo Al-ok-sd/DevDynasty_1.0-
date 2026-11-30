@@ -16,6 +16,7 @@ function Form({ mode, semester, onClose }) {
     : { name: '', academicYear: '', startDate: '', endDate: '', status: 'upcoming', holidays: [] });
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState('');
+  const [saving, setSaving] = useState(false);
   const errors = validateSemester(f, store, semester?.id);
   const fe = {};
   errors.forEach((e) => { if (!fe[e.field]) fe[e.field] = e.message; });
@@ -23,14 +24,19 @@ function Form({ mode, semester, onClose }) {
   const set = (k) => (e) => { setServerError(''); setF((s) => ({ ...s, [k]: e.target.value })); };
   const setHoliday = (i, k, v) => setF((s) => ({ ...s, holidays: s.holidays.map((h, j) => (j === i ? { ...h, [k]: v } : h)) }));
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setSubmitted(true);
     if (errors.length) return;
-    const res = mode === 'add' ? actions.createSemester(f) : actions.updateSemester({ id: semester.id, input: f });
-    if (!res.ok) return setServerError(res.error);
-    addToast({ title: mode === 'add' ? 'Semester created' : 'Semester updated', message: `${f.name} was saved.`, tone: 'success' });
-    onClose();
+    setSaving(true);
+    try {
+      const res = mode === 'add' ? await actions.createSemester(f) : await actions.updateSemester({ id: semester.id, input: f });
+      if (!res.ok) return setServerError(res.error);
+      addToast({ title: mode === 'add' ? 'Semester created' : 'Semester updated', message: `${f.name} was saved.`, tone: 'success' });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -65,8 +71,8 @@ function Form({ mode, semester, onClose }) {
 
       <FormAlert>{serverError}</FormAlert>
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
-        <Button type="submit" className="flex-1">{mode === 'add' ? 'CREATE SEMESTER' : 'SAVE CHANGES'}</Button>
-        <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>CANCEL</Button>
+        <Button type="submit" className="flex-1" disabled={saving}>{saving ? 'SAVING...' : mode === 'add' ? 'CREATE SEMESTER' : 'SAVE CHANGES'}</Button>
+        <Button type="button" variant="secondary" className="flex-1" onClick={onClose} disabled={saving}>CANCEL</Button>
       </div>
     </form>
   );

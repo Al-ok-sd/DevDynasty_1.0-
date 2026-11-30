@@ -11,6 +11,7 @@ import { buildPagination } from '../utils/pagination.js';
 import { escapeRegex } from '../utils/regex.js';
 import { runInTransaction, withSession } from '../utils/transaction.js';
 import { logSecurityEvent } from '../utils/securityLogger.js';
+import { findRoomAcademicConflict, withRoomReservationGuard } from './academic.service.js';
 
 export const ROOM_FIELDS = 'name roomId building floor capacity roomType status image';
 const USER_FIELDS = 'fullName email studentId role';
@@ -97,7 +98,7 @@ export const applyTransition = async ({
 const populateForResponse = (booking) => booking.populate('roomId', ROOM_FIELDS);
 
 // ------------------------------------------------------------------- create
-export const createBooking = async (data, user, req) => {
+export const createBooking = (data, user, req) => withRoomReservationGuard(async () => {
   // 1. Room must exist and be bookable. Nothing from the client's "availability" view is trusted.
   const room = await Room.findById(data.roomId);
   if (!room || (!isAdmin(user) && room.status === 'inactive')) {
@@ -126,6 +127,16 @@ export const createBooking = async (data, user, req) => {
       `Participants (${data.participants}) exceed the room capacity (${room.capacity})`,
       null,
       'CAPACITY_EXCEEDED'
+    );
+  }
+
+  const academicConflict = await findRoomAcademicConflict(room._id, date, data.startTime, data.endTime);
+  if (academicConflict) {
+    throw new ApiError(
+      409,
+      `This time conflicts with an academic class (${academicConflict.courseCode})`,
+      { date: academicConflict.date, startTime: academicConflict.startTime, endTime: academicConflict.endTime },
+      'ACADEMIC_CONFLICT'
     );
   }
 
@@ -176,7 +187,7 @@ export const createBooking = async (data, user, req) => {
   });
 
   return populateForResponse(booking);
-};
+});
 
 // ------------------------------------------------------------------- lists
 const buildFilter = (q, base = {}) => {
@@ -244,7 +255,7 @@ export const getBooking = async (id, user, req) => {
 };
 
 // ------------------------------------------------------------------ approve
-export const approveBooking = async (id, admin, req) => {
+export const approveBooking = (id, admin, req) => withRoomReservationGuard(async () => {
   const booking = await Booking.findById(id);
   if (!booking) throw notFound();
 
@@ -264,6 +275,15 @@ export const approveBooking = async (id, admin, req) => {
       'The room is no longer available for booking. Reject this request instead.',
       null,
       'ROOM_NOT_BOOKABLE'
+    );
+  }
+  const academicConflict = await findRoomAcademicConflict(room._id, booking.date, booking.startTime, booking.endTime);
+  if (academicConflict) {
+    throw new ApiError(
+      409,
+      `This booking conflicts with an academic class (${academicConflict.courseCode}); reject it instead.`,
+      { date: academicConflict.date, startTime: academicConflict.startTime, endTime: academicConflict.endTime },
+      'ACADEMIC_CONFLICT'
     );
   }
   if (bookingStartsAt(booking) <= new Date()) {
@@ -291,7 +311,7 @@ export const approveBooking = async (id, admin, req) => {
     description: `Booking ${updated.bookingId} approved`,
   });
   return populateForResponse(updated);
-};
+});
 
 // ------------------------------------------------------------------- reject
 export const rejectBooking = async (id, admin, { reason } = {}, req) => {

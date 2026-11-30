@@ -6,6 +6,13 @@ import ApiError from '../utils/ApiError.js';
 import { escapeRegex } from '../utils/regex.js';
 import { generateRoomToken } from '../utils/checkInPolicy.js';
 import { logSecurityEvent } from '../utils/securityLogger.js';
+import {
+  countUpcomingRoomClasses,
+  findRoomAcademicConflict,
+  getRoomAcademicReservations,
+  roomHasAcademicHistory,
+  withRoomReservationGuard,
+} from './academic.service.js';
 import { computeFreeSlots, toMinutes } from '../utils/timeSlots.js';
 import {
   parseDateOnly,
@@ -131,7 +138,7 @@ export const createRoom = async (data, actor, req) => {
 
 // ------------------------------------------------------------------- update
 // Accepts any subset of fields; fields that are not sent keep their current value.
-export const updateRoom = async (id, data, actor, req) => {
+export const updateRoom = (id, data, actor, req) => withRoomReservationGuard(async () => {
   if (Object.keys(data).length === 0) {
     throw new ApiError(400, 'Provide at least one field to update', null, 'NO_FIELDS');
   }
@@ -154,6 +161,15 @@ export const updateRoom = async (id, data, actor, req) => {
     room.status !== data.status &&
     (data.status === 'inactive' || (data.status === 'maintenance' && room.status === 'available'));
   if (takingOutOfService) {
+    const activeClasses = await countUpcomingRoomClasses(room._id);
+    if (activeClasses > 0) {
+      throw new ApiError(
+        409,
+        `This room has ${activeClasses} upcoming academic class(es). Reschedule or cancel them before taking the room out of service.`,
+        { affectedClasses: activeClasses },
+        'AFFECTED_CLASSES_REQUIRE_DECISION'
+      );
+    }
     const upcoming = await countUpcomingActiveBookings(room._id);
     if (upcoming > 0) {
       throw new ApiError(
@@ -185,12 +201,22 @@ export const updateRoom = async (id, data, actor, req) => {
   });
 
   return { room, upcomingActiveBookings };
-};
+});
 
 // ------------------------------------------------------------------- delete
-export const deleteRoom = async (id, actor, req) => {
+export const deleteRoom = (id, actor, req) => withRoomReservationGuard(async () => {
   const room = await Room.findById(id);
   if (!room) throw notFound();
+
+  const activeClasses = await countUpcomingRoomClasses(room._id);
+  if (activeClasses > 0) {
+    throw new ApiError(
+      409,
+      `This room has ${activeClasses} upcoming academic class(es). Reschedule or cancel them first.`,
+      { affectedClasses: activeClasses },
+      'ROOM_HAS_ACTIVE_CLASSES'
+    );
+  }
 
   const activeCount = await countUpcomingActiveBookings(room._id);
   if (activeCount > 0) {
@@ -203,7 +229,7 @@ export const deleteRoom = async (id, actor, req) => {
   }
 
   // Rooms with any booking history are deactivated so past records keep their reference.
-  if (await Booking.exists({ roomId: room._id })) {
+  if (await Booking.exists({ roomId: room._id }) || await roomHasAcademicHistory(room._id)) {
     if (room.status !== 'inactive') {
       room.status = 'inactive';
       await room.save();
@@ -225,7 +251,7 @@ export const deleteRoom = async (id, actor, req) => {
     description: `Room ${room.roomId} (${room.name}) deleted`,
   });
   return { action: 'deleted', room };
-};
+});
 
 // ------------------------------------------------------------- availability
 export const getAvailability = async (id, { date: dateString, startTime, endTime }, user) => {
@@ -259,12 +285,26 @@ export const getAvailability = async (id, { date: dateString, startTime, endTime
     .select('bookingId startTime endTime status')
     .lean();
 
-  const occupiedSlots = bookings.map((b) => ({
-    startTime: b.startTime,
-    endTime: b.endTime,
-    status: b.status,
-    ...(isAdmin(user) && { bookingId: b.bookingId }),
-  }));
+  const academicReservations = await getRoomAcademicReservations(room._id, dateString);
+  const occupiedSlots = [
+    ...bookings.map((b) => ({
+      startTime: b.startTime,
+      endTime: b.endTime,
+      status: b.status,
+      ...(isAdmin(user) && { bookingId: b.bookingId }),
+      kind: 'booking',
+    })),
+    ...academicReservations.map((reservation) => ({
+      startTime: reservation.startTime,
+      endTime: reservation.endTime,
+      status: 'academic',
+      kind: 'academic',
+      courseCode: reservation.courseCode,
+      courseName: reservation.courseName,
+      batch: reservation.batch,
+      section: reservation.section,
+    })),
+  ];
 
   let reason = roomReason;
   if (!reason && isPast) reason = 'Date is in the past';
@@ -273,7 +313,7 @@ export const getAvailability = async (id, { date: dateString, startTime, endTime
   if (!reason) {
     // For today, slots that have already started are not offered (rounded up to the next quarter hour).
     const from = isToday ? Math.max(open, Math.ceil(getLocalMinutesNow() / 15) * 15) : open;
-    availableSlots = computeFreeSlots(bookings, from, close);
+    availableSlots = computeFreeSlots(occupiedSlots, from, close);
   }
 
   const result = {
@@ -301,8 +341,19 @@ export const getAvailability = async (id, { date: dateString, startTime, endTime
 
     let conflicts = [];
     if (!windowReason) {
-      conflicts = await Booking.findConflicts(room._id, date, startTime, endTime);
-      if (conflicts.length > 0) windowReason = 'Time slot overlaps with an existing booking';
+      const academicConflict = await findRoomAcademicConflict(room._id, date, startTime, endTime);
+      if (academicConflict) {
+        windowReason = `Time slot conflicts with an academic class (${academicConflict.courseCode})`;
+        conflicts = [{
+          startTime: academicConflict.startTime,
+          endTime: academicConflict.endTime,
+          status: 'academic',
+          courseCode: academicConflict.courseCode,
+        }];
+      } else {
+        conflicts = await Booking.findConflicts(room._id, date, startTime, endTime);
+        if (conflicts.length > 0) windowReason = 'Time slot overlaps with an existing booking';
+      }
     }
 
     result.requested = {
@@ -310,7 +361,7 @@ export const getAvailability = async (id, { date: dateString, startTime, endTime
       endTime,
       isAvailable: !windowReason,
       reason: windowReason,
-      conflicts: conflicts.map((c) => ({ startTime: c.startTime, endTime: c.endTime, status: c.status })),
+      conflicts: conflicts.map((c) => ({ startTime: c.startTime, endTime: c.endTime, status: c.status, ...(c.courseCode && { courseCode: c.courseCode }) })),
     };
   }
 

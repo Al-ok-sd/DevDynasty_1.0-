@@ -148,7 +148,7 @@ export function reservationsFor(roomId, date, ctx, opts = {}) {
 export function roomStatusIssue(room) {
   if (!room) return { kind: 'missing', reason: 'missing', message: 'Room not found.' };
   if (room.status === 'maintenance') return { kind: 'maintenance', reason: 'maintenance', message: `${room.name} is under maintenance and cannot be reserved.` };
-  if (room.status === 'unavailable') return { kind: 'unavailable', reason: 'offline', message: `${room.name} is currently unavailable.` };
+  if (room.status === 'unavailable' || room.status === 'inactive') return { kind: 'unavailable', reason: 'offline', message: `${room.name} is currently unavailable.` };
   return null;
 }
 

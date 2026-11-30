@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as authApi from '../api/auth.js';
+import * as adminApi from '../api/admin.js';
 import { ApiError, setSessionExpiredHandler } from '../api/client.js';
 import { mapUser } from '../api/mappers.js';
 import { useApp } from './AppContext.jsx';
@@ -84,7 +85,11 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (form) => {
     try {
       const response = await authApi.register(form);
-      return { ok: true, emailSent: response.data.emailSent };
+      return {
+        ok: true,
+        emailSent: response.data.emailSent,
+        emailVerificationRequired: response.data.emailVerificationRequired,
+      };
     } catch (error) {
       return toFailure(error);
     }
@@ -169,6 +174,16 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const setUserRole = useCallback(async (id, role, reason) => {
+    try {
+      const updated = mapUser(await adminApi.updateUserRole(id, role, reason));
+      setDirectory((users) => users.map((entry) => entry.id === updated.id ? updated : entry));
+      return { ok: true, user: updated, message: `Role changed to ${updated.role}.` };
+    } catch (error) {
+      return toFailure(error);
+    }
+  }, []);
+
   const value = useMemo(() => ({
     user,
     directory,
@@ -184,9 +199,10 @@ export function AuthProvider({ children }) {
     updateProfile,
     changePassword,
     setUserStatus,
+    setUserRole,
   }), [
     user, directory, loading, login, register, verifyEmail, resendOtp, requestPasswordReset, resetPassword,
-    logout, updateProfile, changePassword, setUserStatus,
+    logout, updateProfile, changePassword, setUserStatus, setUserRole,
   ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
