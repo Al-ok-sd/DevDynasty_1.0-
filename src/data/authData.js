@@ -51,6 +51,8 @@ export const EXTRA_USERS = [
   mk('u-1007', 'Tasnim Akter', '2025-1007', 'tasnim.akter', 'student', '2026-02-20T10:00:00.000Z'),
   mk('u-2002', 'Prof. Kamal Uddin', 'FAC-2002', 'kamal.uddin', 'teacher', '2024-03-10T10:00:00.000Z'),
   mk('u-3002', 'Sadia Karim', '2023-3002', 'sadia.karim', 'moderator', '2025-04-18T10:00:00.000Z'),
+  mk('u-2003', 'Dr. Farzana Mim', 'FAC-2003', 'farzana.mim', 'teacher', '2024-08-12T10:00:00.000Z'),
+  mk('u-2004', 'Mr. Shahriar Alam', 'FAC-2004', 'shahriar.alam', 'teacher', '2025-01-20T10:00:00.000Z'),
 ];
 
 export const SEED_USERS = [...MOCK_USERS, ...EXTRA_USERS];
