@@ -48,7 +48,7 @@ export default function UpcomingReservations() {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2">
                   <Badge tone={meta.tone}>{meta.label}</Badge>
-                  <Link to={`/dashboard/qr?booking=${b.id}`} aria-label={`Check in for ${room?.name}`}
+                  <Link to={`/dashboard/qr?booking=${b.bookingId || b.id}`} aria-label={`Check in for ${room?.name}`}
                     className="rounded border border-line p-1.5 text-mute transition-colors hover:border-crimson/60 hover:text-ink">
                     <QrCode size={15} />
                   </Link>

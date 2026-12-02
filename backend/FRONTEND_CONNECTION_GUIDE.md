@@ -1,6 +1,6 @@
-# Connecting the React (Vite) Frontend to the CampusSpace API
+# Connecting the React (Vite) Frontend to the Sentinel API
 
-This guide covers a React + Vite + JavaScript + Tailwind + React Router DOM client. The CampusSpace frontend already uses the API modules in `src/api/`; the snippets below document the integration pattern. Field-by-field request/response details are in `API_DOCUMENTATION.md`.
+This guide covers a React + Vite + JavaScript + Tailwind + React Router DOM client. The Sentinel frontend already uses the API modules in `src/api/`; the snippets below document the integration pattern. Field-by-field request/response details are in `API_DOCUMENTATION.md`.
 
 ---
 
@@ -11,7 +11,7 @@ This guide covers a React + Vite + JavaScript + Tailwind + React Router DOM clie
 PORT=5000
 CLIENT_URL=http://localhost:5173
 ```
-`CLIENT_URL` must be the **exact browser origin** of your Vite app: scheme + host + port, **no trailing slash, no path**. If you open the app as `http://127.0.0.1:5173` as well, list both, comma-separated. Restart the backend after changing `.env`. For production add your real HTTPS origin: `CLIENT_URL=http://localhost:5173,https://campusspace.yourdomain.edu`.
+`CLIENT_URL` must be the **exact browser origin** of your Vite app: scheme + host + port, **no trailing slash, no path**. If you open the app as `http://127.0.0.1:5173` as well, list both, comma-separated. Restart the backend after changing `.env`. For production add your real HTTPS origin: `CLIENT_URL=http://localhost:5173,https://sentinel.yourdomain.edu`.
 
 ### 1.2 Frontend `.env` (Vite only exposes `VITE_*` variables)
 ```

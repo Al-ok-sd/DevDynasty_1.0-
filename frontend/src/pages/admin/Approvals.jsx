@@ -45,7 +45,7 @@ export default function Approvals() {
               <motion.div key={b.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 6) * 0.05 }}>
                 <Card variant="glass" hud className="h-full">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-display text-xs tracking-[0.14em] text-crimson">{b.id}</span>
+                    <span className="font-display text-xs tracking-[0.14em] text-crimson">{b.bookingId || b.id}</span>
                     <span className="text-xs">Requested {timeAgo(b.createdAt, now)}</span>
                   </div>
                   <h3 className="mt-2 text-lg text-ink">{room?.name ?? `${b.roomId} (removed)`}</h3>

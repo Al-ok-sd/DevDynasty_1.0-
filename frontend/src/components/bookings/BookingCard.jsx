@@ -28,7 +28,7 @@ export default function BookingCard({ booking: b, now, onCancel, index = 0 }) {
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-display text-xs tracking-[0.14em] text-crimson">{b.id}</p>
+          <p className="font-display text-xs tracking-[0.14em] text-crimson">{b.bookingId || b.id}</p>
           <Badge tone={meta.tone}>{meta.label}</Badge>
         </div>
         <h3 className="mt-1.5 text-base text-ink sm:text-lg">
@@ -48,7 +48,7 @@ export default function BookingCard({ booking: b, now, onCancel, index = 0 }) {
 
       <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
         {b.eff === 'approved' && !b.checkedInAt && (
-          <Button to={`/dashboard/qr?booking=${b.id}`} variant="secondary" size="sm" icon={ScanLine}>CHECK IN</Button>
+          <Button to={`/dashboard/qr?booking=${b.bookingId || b.id}`} variant="secondary" size="sm" icon={ScanLine}>CHECK IN</Button>
         )}
         {canCancel(b, now) && (
           <Button variant="ghost" size="sm" icon={X} onClick={() => onCancel(b)}>Cancel</Button>

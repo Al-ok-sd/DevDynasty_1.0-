@@ -35,7 +35,7 @@ export default function QRAccess() {
     } catch {
       // The scanner may read arbitrary QR contents; only backend-issued URLs are accepted.
     }
-    setScanError('This is not a valid CampusSpace door QR code.');
+    setScanError('This is not a valid Sentinel door QR code.');
   };
 
   return (
@@ -62,10 +62,10 @@ export default function QRAccess() {
                   const room = getRoom(b.roomId);
                   const s = checkInState(b, now);
                   return (
-                    <li key={b.id} className={`rounded-md border p-3 ${b.id === focusId ? 'border-crimson bg-crimson-soft shadow-glow' : 'border-line bg-panel/60'}`}>
+                    <li key={b.id} className={`rounded-md border p-3 ${(b.bookingId || b.id) === focusId ? 'border-crimson bg-crimson-soft shadow-glow' : 'border-line bg-panel/60'}`}>
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="font-display text-xs tracking-[0.12em] text-crimson">{b.id}</p>
+                          <p className="font-display text-xs tracking-[0.12em] text-crimson">{b.bookingId || b.id}</p>
                           <p className="truncate text-sm text-ink">{room?.name ?? b.roomId}</p>
                           <p className="text-xs">{fmtDate(b.date)}, {b.start}-{b.end}</p>
                         </div>
@@ -84,7 +84,7 @@ export default function QRAccess() {
           </Panel>
 
           <Panel title="HOW CHECK-IN WORKS" icon={Clock}>
-            <p className="text-sm">Scan the permanent QR code installed at the room door. CampusSpace verifies your signed-in account, room, booking, and the check-in time window with the server.</p>
+            <p className="text-sm">Scan the permanent QR code installed at the room door. Sentinel verifies your signed-in account, room, booking, and the check-in time window with the server.</p>
             <p className="mt-3 text-xs">If a door QR is damaged or unavailable, contact an administrator. A room code alone cannot authorize check-in.</p>
           </Panel>
         </div>

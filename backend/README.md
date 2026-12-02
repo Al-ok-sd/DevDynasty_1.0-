@@ -1,4 +1,4 @@
-# CampusSpace Backend
+# Sentinel Backend
 
 REST API for the Presidency University room-booking platform. Node.js · Express · MongoDB (Mongoose) · JWT · bcrypt · Nodemailer.
 
@@ -9,7 +9,7 @@ Requires Node.js 20 or newer.
 | **`API_DOCUMENTATION.md`** | Every endpoint: auth, request, response, errors |
 | **`FRONTEND_CONNECTION_GUIDE.md`** | How to wire a React/Vite frontend to this API, page by page |
 | **`SECURITY_AUDIT.md`** | What was tested, what was found, residual risks, production checklist |
-| `docs/CampusSpace.postman_collection.json` | Importable Postman collection |
+| `docs/Sentinel.postman_collection.json` | Importable Postman collection |
 
 ## Quick start
 ```bash
@@ -23,7 +23,7 @@ Minimum `.env`:
 ```
 PORT=5000
 NODE_ENV=development
-MONGODB_URI=mongodb://127.0.0.1:27017/campusspace      # or your Atlas connection string
+MONGODB_URI=mongodb://127.0.0.1:27017/sentinel         # or your Atlas connection string
 JWT_SECRET=<64+ random characters>
 CLIENT_URL=http://localhost:5173                        # exact origin of your Vite app, no trailing slash
 ```
@@ -49,7 +49,7 @@ In development, account registration skips email verification; password-reset li
 src/
   app.js, server.js          Express app (Helmet, CORS, cookies, rate limits) / startup & shutdown
   config/                    env.js (all settings + startup validation), db.js, initDatabase.js, bookingPolicy.js
-  routes/                    health, auth, rooms, bookings, academic, qr, admin
+  routes/                    health, auth, rooms, bookings, academic, qr, admin, cron
   controllers/               thin HTTP handlers
   services/                  business logic (auth, rooms, room QR codes, bookings, check-in, analytics, maintenance, email, tokens)
   validators/                express-validator rules (one file per area)
@@ -72,7 +72,8 @@ Everything is optional unless marked **required**; defaults in parentheses. The 
 | University email | `UNIVERSITY_EMAIL_DOMAINS`, `ENFORCE_UNIVERSITY_EMAIL` — nothing is hard-coded; set the real domain yourself |
 | OTP / reset | `OTP_EXPIRES_MINUTES` (10), `OTP_MAX_ATTEMPTS` (5), `OTP_RESEND_COOLDOWN_SECONDS` (60), `PASSWORD_RESET_EXPIRES_MINUTES` (30), `PASSWORD_RESET_PATH` (/reset-password) |
 | Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` |
-| Booking policy | `BOOKING_OPEN_TIME` (08:00), `BOOKING_CLOSE_TIME` (20:00), `BOOKING_SLOT_MINUTES` (30 — **never change after go-live**), `BOOKING_MAX_DURATION_MINUTES` (240), `BOOKING_MAX_ADVANCE_DAYS` (30), `BOOKING_CANCEL_CUTOFF_MINUTES` (0), `BOOKING_AUTO_APPROVE_ROLES` (teacher,admin), `BOOKING_MAINTENANCE_INTERVAL_MINUTES` (1; 0 disables the automatic no-show job) |
+| Booking policy | `BOOKING_OPEN_TIME` (08:00), `BOOKING_CLOSE_TIME` (20:00), `BOOKING_SLOT_MINUTES` (30 — **never change after go-live**), `BOOKING_MAX_DURATION_MINUTES` (240), `BOOKING_MAX_ADVANCE_DAYS` (30), `BOOKING_CANCEL_CUTOFF_MINUTES` (0), `BOOKING_AUTO_APPROVE_ROLES` (teacher,admin), `BOOKING_MAINTENANCE_INTERVAL_MINUTES` (1; 0 disables the local interval) |
+| Vercel cron | `CRON_SECRET` — required for the scheduled booking-maintenance endpoint |
 | Campus clock | `TIMEZONE` (Asia/Dhaka) — all booking times and check-in windows use it, never the user's device |
 | Room QR check-in | `CHECKIN_EARLY_MINUTES` (10), `CHECKIN_GRACE_MINUTES` (10), `QR_BASE_URL` (first `CLIENT_URL`), `QR_CHECKIN_PATH` (/check-in) |
 | Rate limits | `RATE_LIMIT_API_MAX` (1000), `RATE_LIMIT_LOGIN_IP_MAX` (100), `RATE_LIMIT_REGISTER_MAX` (30) |

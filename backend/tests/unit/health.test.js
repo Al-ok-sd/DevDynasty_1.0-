@@ -32,7 +32,7 @@ describe('database readiness health endpoint', () => {
     assert.equal(response.statusCode, 503);
     assert.deepEqual(response.body, {
       success: false,
-      message: 'CampusSpace API is unavailable',
+      message: 'Sentinel API is unavailable',
       data: { database: 'disconnected' },
     });
   });
@@ -42,7 +42,7 @@ describe('database readiness health endpoint', () => {
     assert.equal(response.statusCode, 200);
     assert.deepEqual(response.body, {
       success: true,
-      message: 'CampusSpace API is operational',
+      message: 'Sentinel API is operational',
       data: { database: 'connected' },
     });
   });

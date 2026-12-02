@@ -6,6 +6,7 @@ import bookingRoutes from './booking.routes.js';
 import qrRoutes from './qr.routes.js';
 import adminRoutes from './admin.routes.js';
 import academicRoutes from './academic.routes.js';
+import cronRoutes from './cron.routes.js';
 
 const router = Router();
 
@@ -16,5 +17,6 @@ router.use('/bookings', bookingRoutes);
 router.use('/qr', qrRoutes);
 router.use('/admin', adminRoutes);
 router.use('/academic', academicRoutes);
+router.use('/cron', cronRoutes);
 
 export default router;

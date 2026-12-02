@@ -40,7 +40,7 @@ export default function HeroSection() {
           >
             THE FUTURE OF
             <br />
-            CAMPUS SPACE
+            SENTINEL
             <br />
             MANAGEMENT
           </motion.h1>

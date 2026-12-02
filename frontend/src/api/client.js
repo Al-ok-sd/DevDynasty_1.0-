@@ -44,7 +44,7 @@ export async function api(path, { method = 'GET', body, query, signal } = {}) {
     throw new ApiError({
       status: 0,
       code: 'NETWORK_ERROR',
-      message: 'Cannot reach the CampusSpace API. Check the backend connection and try again.',
+      message: 'Cannot reach the Sentinel API. Check the backend connection and try again.',
     });
   }
 
@@ -55,7 +55,7 @@ export async function api(path, { method = 'GET', body, query, signal } = {}) {
     throw new ApiError({
       status: response.status,
       code: 'INVALID_RESPONSE',
-      message: 'The CampusSpace API returned an unreadable response.',
+      message: 'The Sentinel API returned an unreadable response.',
     });
   }
 

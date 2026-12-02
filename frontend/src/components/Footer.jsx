@@ -11,7 +11,7 @@ export default function Footer() {
       <div className="container-x flex flex-col justify-between gap-8 py-10 md:flex-row md:items-end">
         <div>
           <p className="font-display text-xl font-bold tracking-[0.18em] text-ink">PRESIDENCY UNIVERSITY</p>
-          <p className="mt-2 font-display text-sm tracking-[0.2em] text-mute">CAMPUSSPACE © 2026</p>
+          <p className="mt-2 font-display text-sm tracking-[0.2em] text-mute">SENTINEL © 2026</p>
           <p className="mt-4 text-xs tracking-[0.12em]">{BRAND.tagline}</p>
         </div>
         <nav className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Footer">

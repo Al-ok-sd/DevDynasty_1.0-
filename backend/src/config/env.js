@@ -76,8 +76,9 @@ const env = {
   port: Number(process.env.PORT) || 5000,
   mongodbUri: process.env.MONGODB_URI,
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+  cronSecret: process.env.CRON_SECRET || '',
 
-  // Comma-separated list allowed, e.g. "http://localhost:5173,https://campusspace.example.com"
+  // Comma-separated list allowed, e.g. "http://localhost:5173,https://sentinel.example.com"
   clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173')
     .split(',')
     .map((url) => url.trim().replace(/\/+$/, '')) // "http://localhost:5173/" would never match a browser Origin
@@ -204,7 +205,7 @@ export const assertConfig = () => {
     const parsed = new URL(env.qr.baseUrl);
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== env.qr.baseUrl) throw new Error('bad origin');
   } catch {
-    problems.push(`QR_BASE_URL "${env.qr.baseUrl}" must be an origin like https://campusspace.example.edu (no path)`);
+    problems.push(`QR_BASE_URL "${env.qr.baseUrl}" must be an origin like https://sentinel.example.edu (no path)`);
   }
   if (!env.qr.checkInPath.startsWith('/')) problems.push('QR_CHECKIN_PATH must start with "/" (example: /check-in)');
 

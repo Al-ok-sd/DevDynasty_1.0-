@@ -14,7 +14,7 @@ export default function DesignSystem() {
 
   return (
     <PageTransition className="space-y-14">
-      <SectionHeading as="h1" title="Design system" subtitle="Tokens and components used across CampusSpace." />
+      <SectionHeading as="h1" title="Design system" subtitle="Tokens and components used across Sentinel." />
 
       <section>
         <h3 className="mb-4">Colors</h3>

@@ -6,6 +6,7 @@ export function mapBooking(booking) {
     bookingId: booking.bookingId,
     roomId: booking.roomId,
     userName: booking.user?.fullName ?? null,
+    studentId: booking.user?.studentId ?? '',
     start: booking.startTime,
     end: booking.endTime,
     note: booking.rejectionReason ?? booking.cancellationReason ?? '',

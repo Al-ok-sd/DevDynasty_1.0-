@@ -13,8 +13,8 @@ const startServer = async () => {
     await connectDB();
     await initDatabase();
     server = app.listen(env.port, () => {
-      console.log(`CampusSpace API running in ${env.nodeEnv} mode on port ${env.port}`);
-      startBookingMaintenance();
+      console.log(`Sentinel API running in ${env.nodeEnv} mode on port ${env.port}`);
+      if (process.env.VERCEL !== '1') startBookingMaintenance();
     });
   } catch (error) {
     console.error('Failed to start server:', error.message);

@@ -1,7 +1,7 @@
 {
-  "name": "campusspace-backend",
+  "name": "sentinel-backend",
   "version": "1.0.0",
-  "description": "CampusSpace room booking API for Presidency University, Bangladesh",
+  "description": "Sentinel room booking API for Presidency University, Bangladesh",
   "main": "src/server.js",
   "type": "module",
   "scripts": {

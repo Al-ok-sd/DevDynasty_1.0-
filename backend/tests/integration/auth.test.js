@@ -40,7 +40,7 @@ describe('health and unknown routes', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.body, {
       success: true,
-      message: 'CampusSpace API is operational',
+      message: 'Sentinel API is operational',
       data: { database: 'connected' },
     });
   });

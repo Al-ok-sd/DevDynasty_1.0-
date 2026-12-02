@@ -47,14 +47,14 @@ export const sendVerificationOtpEmail = async (user, otp) => {
   const minutes = env.otp.expiresMinutes;
   await sendEmail({
     to: user.email,
-    subject: 'Your CampusSpace verification code',
+    subject: 'Your Sentinel verification code',
     text:
       `Hello ${user.fullName},\n\n` +
-      `Your CampusSpace verification code is: ${otp}\n\n` +
+      `Your Sentinel verification code is: ${otp}\n\n` +
       `It expires in ${minutes} minutes. If you did not create an account, you can ignore this email.`,
     html:
       `<p>Hello ${escapeHtml(user.fullName)},</p>` +
-      `<p>Your CampusSpace verification code is:</p>` +
+      `<p>Your Sentinel verification code is:</p>` +
       `<p style="font-size:24px;font-weight:bold;letter-spacing:4px">${otp}</p>` +
       `<p>It expires in ${minutes} minutes. If you did not create an account, you can ignore this email.</p>`,
   });
@@ -64,7 +64,7 @@ export const sendPasswordResetEmail = async (user, resetUrl) => {
   const minutes = env.passwordReset.expiresMinutes;
   await sendEmail({
     to: user.email,
-    subject: 'Reset your CampusSpace password',
+    subject: 'Reset your Sentinel password',
     text:
       `Hello ${user.fullName},\n\n` +
       `We received a request to reset your password. Open this link to choose a new one:\n${resetUrl}\n\n` +
@@ -81,15 +81,15 @@ export const sendBookingCancelledEmail = async (user, details) => {
   const when = `${details.date} ${details.startTime}-${details.endTime}`;
   await sendEmail({
     to: user.email,
-    subject: 'Your CampusSpace booking was cancelled',
+    subject: 'Your Sentinel booking was cancelled',
     text:
       `Hello ${user.fullName},\n\n` +
       `Your booking ${details.bookingCode} for ${details.roomName} (${when}) was cancelled by an administrator.\n` +
-      `Reason: ${details.reason}\n\nYou can make a new booking in CampusSpace. We apologise for the inconvenience.`,
+      `Reason: ${details.reason}\n\nYou can make a new booking in Sentinel. We apologise for the inconvenience.`,
     html:
       `<p>Hello ${escapeHtml(user.fullName)},</p>` +
       `<p>Your booking <strong>${escapeHtml(details.bookingCode)}</strong> for ${escapeHtml(details.roomName)} (${escapeHtml(when)}) was cancelled by an administrator.</p>` +
       `<p>Reason: ${escapeHtml(details.reason)}</p>` +
-      `<p>You can make a new booking in CampusSpace. We apologise for the inconvenience.</p>`,
+      `<p>You can make a new booking in Sentinel. We apologise for the inconvenience.</p>`,
   });
 };

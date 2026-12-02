@@ -117,7 +117,7 @@ export default function AdminOverview() {
                   <li key={b.id} className="flex items-center gap-3 rounded-md border border-line bg-panel/60 p-3">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
-                        <span className="font-display text-xs tracking-[0.12em] text-crimson">{b.id}</span>
+                        <span className="font-display text-xs tracking-[0.12em] text-crimson">{b.bookingId || b.id}</span>
                         <span className="truncate font-display font-semibold">{roomName(b.roomId)}</span>
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -226,7 +226,7 @@ export default function AdminOverview() {
       </div>
 
       <ReasonModal open={!!rejecting} title="REJECT REQUEST?" confirmLabel="REJECT"
-        message={rejecting ? `${rejecting.id} from ${rejecting.userName} will be rejected. The reason is shown to the user.` : ''}
+        message={rejecting ? `${rejecting.bookingId || rejecting.id} from ${rejecting.userName} will be rejected. The reason is shown to the user.` : ''}
         onClose={() => setRejecting(null)}
         onConfirm={(note) => actions.reject(rejecting, note)} />
     </div>

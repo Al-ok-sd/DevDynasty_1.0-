@@ -21,7 +21,7 @@ export default function RoomQRModal({ room, onClose }) {
 
     setLoading(true);
     getRoomQr(room.id)
-      .then((response) => { if (active) setQr(response.data.qr); })
+      .then((response) => { if (active) setQr(response.qr); })
       .catch((requestError) => {
         if (!active) return;
         if (requestError.code !== 'QR_NOT_GENERATED') setError(requestError.message);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Building2, DoorOpen, Info, Layers, ShieldCheck, ShieldX } from 'lucide-react';
 import Spinner from '../../components/auth/Spinner.jsx';
@@ -22,7 +22,6 @@ function Clock() {
 
 export default function CheckIn() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const [roomToken] = useState(() => params.get('roomToken') || '');
   const { identifyRoom, getEligibleBooking, checkIn } = useBookings();
   const [room, setRoom] = useState(null);
@@ -31,10 +30,6 @@ export default function CheckIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
-
-  useEffect(() => {
-    if (roomToken) navigate('/check-in', { replace: true });
-  }, [navigate, roomToken]);
 
   useEffect(() => {
     let active = true;

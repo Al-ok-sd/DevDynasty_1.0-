@@ -1,6 +1,6 @@
-# CampusSpace API Documentation
+# Sentinel API Documentation
 
-Backend for the Presidency University room-booking platform. This document describes **every** endpoint (45), with authentication, request, response and error details. It is checked automatically against the real route files by `npm run audit:routes`.
+Backend for the Presidency University room-booking platform. This document describes **every** endpoint (46), with authentication, request, response and error details. It is checked automatically against the real route files by `npm run audit:routes`.
 
 - [Conventions](#conventions) · [Common errors](#common-errors) · [Rate limits](#rate-limits) · [Data objects](#data-objects)
 - [Health](#health) · [Authentication](#authentication-endpoints) · [Rooms](#room-endpoints) · [Bookings](#booking-endpoints) · [Academic scheduling](#academic-scheduling-endpoints) · [QR check-in](#qr-check-in-endpoints) · [Admin](#admin-endpoints)
@@ -54,6 +54,7 @@ Backend for the Presidency University room-booking platform. This document descr
 | 43 | PATCH | `/api/admin/rooms/:roomId/qr/status` | admin | Activate/deactivate a room's QR code |
 | 44 | GET | `/api/academic` | signed-in user | Current campus academic timetable |
 | 45 | POST | `/api/academic/actions/:action` | signed-in user | Create or update academic scheduling data |
+| 46 | GET | `/api/cron/booking-maintenance` | Vercel Cron secret | Scheduled booking maintenance |
 
 ---
 
@@ -177,11 +178,11 @@ Limits are per IP unless stated. Raise the IP-based ones (`RATE_LIMIT_*` in `.en
 **Auth:** none · Returns `200` only when MongoDB is connected; returns `503` while the database is unavailable.
 **Success `200`:**
 ```json
-{ "success": true, "message": "CampusSpace API is operational", "data": { "database": "connected" } }
+{ "success": true, "message": "Sentinel API is operational", "data": { "database": "connected" } }
 ```
 **Unavailable `503`:**
 ```json
-{ "success": false, "message": "CampusSpace API is unavailable", "data": { "database": "disconnected" } }
+{ "success": false, "message": "Sentinel API is unavailable", "data": { "database": "disconnected" } }
 ```
 
 ---
@@ -412,8 +413,12 @@ Every room automatically receives its own permanent QR identity when it is creat
 **Success `200`:** same shape as *my-bookings*. **Errors:** `400`, `403`.
 
 ### POST /api/bookings/maintenance/run
-**Auth:** admin. Runs the housekeeping job immediately (it also runs **automatically every minute** on the server, independent of any frontend): approved bookings that were not checked in before their check-in deadline become `no_show` (`checkInStatus: no_show`) and their reserved time is released; checked-in bookings that ended become `completed`; pending requests whose start passed are rejected as expired; orphaned slot claims are released.
+**Auth:** admin. Runs the housekeeping job immediately. On a long-running server, it also runs automatically at the configured interval; on Vercel, a scheduled function runs it daily instead: approved bookings that were not checked in before their check-in deadline become `no_show` (`checkInStatus: no_show`) and their reserved time is released; checked-in bookings that ended become `completed`; pending requests whose start passed are rejected as expired; orphaned slot claims are released.
 **Success `200`:** `{ "success": true, "message": "Booking maintenance completed", "data": { "completed": 0, "noShows": 2, "expiredPending": 1, "orphanSlotsReleased": 0 } }`
+
+### GET /api/cron/booking-maintenance
+**Auth:** Vercel Cron's `Authorization: Bearer <CRON_SECRET>` header. This endpoint is for the scheduled job, not frontend use. On Vercel Hobby it runs once daily, around midnight in Asia/Dhaka; booking status changes may be delayed until then.
+**Success `200`:** same summary as `POST /api/bookings/maintenance/run`. **Errors:** `401 CRON_UNAUTHORIZED`, `503 CRON_NOT_CONFIGURED`.
 
 ### GET /api/bookings/:id
 **Auth:** the booking's owner, or an admin. Admins also receive `user` details.
@@ -479,7 +484,7 @@ Active, non-cancelled occurrences of active schedules reserve their effective ro
 
 > **This is a software-based check-in system.** A successful check-in records the user's presence in the database. It does **not** control any physical lock or door.
 
-**How it works (permanent room QR codes).** Every room has **one permanent QR code**, printed and attached to its door. It encodes an opaque link such as `https://<frontend>/check-in?roomToken=<random token>`; the token contains no room, booking or personal data. A user scans it with the camera scanner inside the CampusSpace website, and the frontend then:
+**How it works (permanent room QR codes).** Every room has **one permanent QR code**, printed and attached to its door. It encodes an opaque link such as `https://<frontend>/check-in?roomToken=<random token>`; the token contains no room, booking or personal data. A user scans it with the camera scanner inside the Sentinel website, and the frontend then:
 
 1. extracts `roomToken` and sends the user to **log in** if they are not logged in (**scanning alone never confirms attendance**);
 2. `POST /api/qr/identify-room` → shows which room this is;
@@ -734,7 +739,7 @@ The QR identity is 192 bits of cryptographic randomness. It contains **no** room
 { "success": true, "message": "Room QR code generated",
   "data": { "room": { "id": "66f…", "roomId": "SR-301", "name": "Seminar Room 301", "building": "Main Building", "floor": 3, "status": "available" },
             "qr": { "identity": "Xk3v9QmZr1Lp0aTn7YbWc2HdEf4GhJ5s", "active": true, "generatedAt": "2026-11-29T08:00:00.000Z",
-                    "destinationUrl": "https://campusspace.example.edu/check-in?roomToken=Xk3v9QmZr1Lp0aTn7YbWc2HdEf4GhJ5s",
+                    "destinationUrl": "https://sentinel.example.edu/check-in?roomToken=Xk3v9QmZr1Lp0aTn7YbWc2HdEf4GhJ5s",
                     "image": { "pngDataUrl": "data:image/png;base64,iVBOR…", "svg": "<svg …>…</svg>" } } } }
 ```
 Print `destinationUrl` as the QR code: either show the ready-made `image` (PNG data URL or SVG) or render `destinationUrl` with a QR library such as `qrcode.react`. `image.pngDataUrl` / `image.svg` are `null` only if the optional `qrcode` package is not installed on the server. The base address comes from `QR_BASE_URL` (default: the first `CLIENT_URL`) and `QR_CHECKIN_PATH` (default `/check-in`). **This response and `GET …/qr` are the only places the QR identity is ever returned.**

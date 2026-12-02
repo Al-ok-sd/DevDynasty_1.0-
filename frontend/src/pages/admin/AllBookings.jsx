@@ -39,7 +39,7 @@ export default function AllBookings() {
         (f.status === 'all' || b.eff === f.status) &&
         (f.room === 'all' || b.roomId === f.room) &&
         (!f.date || b.date === f.date) &&
-        (!s || [b.id, b.userName, b.studentId, b.purpose, roomName(b.roomId)].some((v) => v.toLowerCase().includes(s)))
+        (!s || [b.bookingId, b.id, b.userName, b.studentId, b.purpose, roomName(b.roomId)].some((v) => String(v ?? '').toLowerCase().includes(s)))
       )
       .sort((a, b) => startOf(b) - startOf(a));
   }, [bookings, now, f, roomName]);
@@ -75,7 +75,7 @@ export default function AllBookings() {
             {rows.map((b) => (
               <tr key={b.id} className={TR}>
                 <td className={TD}>
-                  <p className="font-display text-xs tracking-[0.12em] text-crimson">{b.id}</p>
+                  <p className="font-display text-xs tracking-[0.12em] text-crimson">{b.bookingId || b.id}</p>
                   <p className="max-w-[200px] truncate text-xs">{b.purpose}</p>
                 </td>
                 <td className={TD}><span className="text-ink">{roomName(b.roomId)}</span></td>
@@ -112,7 +112,7 @@ export default function AllBookings() {
         open={!!reason}
         title={reason?.kind === 'reject' ? 'REJECT REQUEST?' : 'CANCEL BOOKING?'}
         confirmLabel={reason?.kind === 'reject' ? 'REJECT' : 'CANCEL BOOKING'}
-        message={reason ? `${reason.booking.id} (${roomName(reason.booking.roomId)}) for ${reason.booking.userName}. The reason is shown to the user.` : ''}
+        message={reason ? `${reason.booking.bookingId || reason.booking.id} (${roomName(reason.booking.roomId)}) for ${reason.booking.userName}. The reason is shown to the user.` : ''}
         onClose={() => setReason(null)}
         onConfirm={confirmReason}
       />

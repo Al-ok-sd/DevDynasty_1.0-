@@ -70,7 +70,7 @@ export default function SecurityLogs() {
     const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\n');
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    link.download = 'campusspace-security-log.csv';
+    link.download = 'sentinel-security-log.csv';
     link.click();
     URL.revokeObjectURL(link.href);
   };

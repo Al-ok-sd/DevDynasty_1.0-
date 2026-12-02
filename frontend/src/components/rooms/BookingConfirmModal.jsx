@@ -47,7 +47,7 @@ export default function BookingConfirmModal({ booking, room, onClose }) {
           </dl>
 
           <div className="mt-6 flex flex-col gap-3">
-            <Button icon={QrCode} onClick={() => go(`/dashboard/qr?booking=${booking.id}`)}>CHECK-IN GUIDE</Button>
+            <Button icon={QrCode} onClick={() => go(`/dashboard/qr?booking=${booking.bookingId || booking.id}`)}>CHECK-IN GUIDE</Button>
             <Button variant="secondary" onClick={() => go('/dashboard/bookings')}>VIEW MY BOOKINGS</Button>
             <Button variant="ghost" onClick={onClose}>Close</Button>
           </div>

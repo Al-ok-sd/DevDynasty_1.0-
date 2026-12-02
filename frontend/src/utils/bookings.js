@@ -15,6 +15,7 @@ export const isNoShow = (b, now = new Date()) => b.status === 'approved' && !b.c
 // Derived status: no-shows and unapproved requests whose start+grace has passed are 'cancelled';
 // checked-in approved bookings become 'completed' once they end.
 export function effectiveStatus(b, now = new Date()) {
+  if (b.status === 'no_show') return 'cancelled';
   if (isNoShow(b, now)) return 'cancelled';
   if (b.status === 'approved' && endOf(b) <= now) return 'completed';
   if (b.status === 'pending' && now >= graceEnd(b)) return 'cancelled';

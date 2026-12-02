@@ -1,4 +1,4 @@
-# CampusSpace
+# Sentinel
 
 University room booking platform for **Presidency University, Bangladesh**.
 
@@ -44,6 +44,14 @@ VITE_API_URL=http://localhost:5000/api
 ```
 
 Build for deployment with `npm run build` from `frontend/`. For Vercel, set the project Root Directory to `frontend` and configure `VITE_API_URL` for the deployed API.
+
+## Deploy the backend on Vercel
+
+Create a separate Vercel project from this repository and set its **Root Directory** to `backend`. Vercel detects the Express entry point at `backend/src/server.js`; [`backend/vercel.json`](./backend/vercel.json) configures it and schedules booking maintenance once daily. Enable Vercel's option to include source files outside the Root Directory, because the academic service imports shared rules from `frontend/src/utils/`.
+
+Add the backend environment variables to this Vercel project: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `CLIENT_URL=https://dev-dynasty-1-0.vercel.app`, `COOKIE_SAME_SITE=none`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `TIMEZONE=Asia/Dhaka`, `QR_BASE_URL=https://dev-dynasty-1-0.vercel.app`, SMTP settings, and a private `CRON_SECRET`. Leave `COOKIE_DOMAIN` unset. Production requires SMTP configuration. Never put these backend secrets in the frontend project.
+
+After deploying the backend, copy its Vercel URL into the frontend Vercel project's `VITE_API_URL` as `https://<backend-project-url>/api`, then redeploy the frontend. On Vercel Hobby, the scheduled maintenance runs daily, so expired/no-show bookings may not update until that run.
 
 ## Core workflows
 

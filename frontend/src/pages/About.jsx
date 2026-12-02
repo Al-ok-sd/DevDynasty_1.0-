@@ -43,15 +43,15 @@ export default function About() {
     <PageTransition className="space-y-20">
       <section>
         <Badge tone="danger" className="mb-5">Presidency University, Bangladesh</Badge>
-        <SectionHeading as="h1" title="ABOUT CAMPUSSPACE"
-          subtitle="CampusSpace is the command center for university rooms: one secure place to discover, reserve and manage every space on campus." />
+        <SectionHeading as="h1" title="ABOUT SENTINEL"
+          subtitle="Sentinel is the command center for university rooms: one secure place to discover, reserve and manage every space on campus." />
         <Card variant="glass" hud className="mt-10 max-w-3xl">
           <p className="text-base text-ink">
-            Room booking should not mean paper forms, double bookings and locked doors. CampusSpace shows live availability, blocks
+            Room booking should not mean paper forms, double bookings and locked doors. Sentinel shows live availability, blocks
             conflicts, routes sensitive rooms to an administrator and confirms you arrived when you scan the QR code on the room door.
           </p>
           <p className="mt-4 text-sm">
-            Account, room, booking, academic schedule, and check-in data are handled by the CampusSpace API. Active academic classes
+            Account, room, booking, academic schedule, and check-in data are handled by the Sentinel API. Active academic classes
             reserve their rooms against booking requests. QR check-in records attendance but does not control a physical door lock.
           </p>
         </Card>

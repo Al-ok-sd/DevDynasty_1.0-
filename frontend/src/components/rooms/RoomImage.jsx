@@ -1,4 +1,4 @@
-// Stylised room illustrations (pure SVG, no external images), themed to the CampusSpace palette.
+// Stylised room illustrations (pure SVG, no external images), themed to the Sentinel palette.
 const grid = (R, C, fn) => Array.from({ length: R * C }, (_, i) => fn(Math.floor(i / C), i % C));
 const lit = (n, mod) => n % mod === 0;
 

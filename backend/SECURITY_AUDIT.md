@@ -1,4 +1,4 @@
-# CampusSpace Backend — Test & Security Audit Report
+# Sentinel Backend — Test & Security Audit Report
 
 ## 1. Verification status (read this first)
 

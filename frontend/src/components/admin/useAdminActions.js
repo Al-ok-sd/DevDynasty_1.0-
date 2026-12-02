@@ -19,15 +19,15 @@ export default function useAdminActions() {
   return {
     approve: (b) => done(
       decideBooking(b.id, 'approve'),
-      { title: 'Booking approved', message: `${b.id} is now confirmed.`, tone: 'success' }
+      { title: 'Booking approved', message: `${b.bookingId || b.id} is now confirmed.`, tone: 'success' }
     ),
     reject: (b, note) => done(
       decideBooking(b.id, 'reject', note),
-      { title: 'Request rejected', message: `${b.id} was rejected.`, tone: 'warning' }
+      { title: 'Request rejected', message: `${b.bookingId || b.id} was rejected.`, tone: 'warning' }
     ),
     cancel: (b, note) => done(
       adminCancelBooking(b.id, note),
-      { title: 'Booking cancelled', message: `${b.id} has been released.`, tone: 'warning' }
+      { title: 'Booking cancelled', message: `${b.bookingId || b.id} has been released.`, tone: 'warning' }
     ),
   };
 }

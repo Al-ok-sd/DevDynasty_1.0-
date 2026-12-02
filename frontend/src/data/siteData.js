@@ -1,5 +1,5 @@
 export const BRAND = {
-  name: 'CAMPUSSPACE',
+  name: 'SENTINEL',
   university: 'PRESIDENCY UNIVERSITY',
   country: 'Bangladesh',
   tagline: 'CONTROL YOUR SPACE. SECURE YOUR FUTURE.',
