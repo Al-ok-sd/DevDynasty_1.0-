@@ -61,6 +61,14 @@ describe('CORS', () => {
     assert.match(res.headers.vary ?? '', /Origin/i);
   });
 
+  it('allows the deployed frontend origin', async () => {
+    const origin = 'https://dev-dynasty-1-0.vercel.app';
+    const res = await t.api('GET', '/health', { origin });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['access-control-allow-origin'], origin);
+    assert.equal(res.headers['access-control-allow-credentials'], 'true');
+  });
+
   it('answers preflight requests for the frontend origin', async () => {
     const res = await t.api('OPTIONS', '/bookings', {
       origin: CLIENT_ORIGIN,

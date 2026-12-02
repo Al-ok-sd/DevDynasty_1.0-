@@ -69,6 +69,7 @@ const timezone = resolveTimezone();
 const nodeEnv = process.env.NODE_ENV || 'development';
 const isProduction = nodeEnv === 'production';
 const smtpPort = toPositiveNumber(process.env.SMTP_PORT, 587);
+const defaultClientUrls = ['https://dev-dynasty-1-0.vercel.app'];
 
 const env = {
   nodeEnv,
@@ -78,11 +79,13 @@ const env = {
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   cronSecret: process.env.CRON_SECRET || '',
 
-  // Comma-separated list allowed, e.g. "http://localhost:5173,https://sentinel.example.com"
-  clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173')
-    .split(',')
-    .map((url) => url.trim().replace(/\/+$/, '')) // "http://localhost:5173/" would never match a browser Origin
-    .filter(Boolean),
+  // CLIENT_URL adds allowed origins to the deployed frontend and local development default.
+  clientUrls: [...new Set([
+    ...defaultClientUrls,
+    ...(process.env.CLIENT_URL || 'http://localhost:5173')
+      .split(',')
+      .map((url) => url.trim().replace(/\/+$/, '')),
+  ].filter(Boolean))],
 
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
